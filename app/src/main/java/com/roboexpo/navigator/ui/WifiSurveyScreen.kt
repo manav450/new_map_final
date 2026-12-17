@@ -2,6 +2,7 @@ package com.roboexpo.navigator.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -61,6 +63,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import java.io.File
 import kotlin.math.roundToInt
 
 /** Hidden developer tool for collecting, transferring, and testing venue Wi-Fi surveys. */
@@ -93,26 +96,37 @@ fun WifiSurveyScreen(
         permissionDenied = results.values.any { !it }
         permissionsChanged += 1
     }
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                try {
-                    val json = viewModel.exportJson()
-                    withContext(Dispatchers.IO) {
-                        val output = context.contentResolver.openOutputStream(uri)
-                            ?: throw IOException("Could not open the selected export file.")
-                        output.use { it.write(json.toByteArray(StandardCharsets.UTF_8)) }
-                    }
-                    viewModel.reportExportComplete(success = true)
-                } catch (error: IOException) {
-                    viewModel.reportExportComplete(success = false)
-                } catch (error: SecurityException) {
-                    viewModel.reportExportComplete(success = false)
-                } catch (error: WifiFingerprintStorageException) {
-                    viewModel.reportStorageFailure()
+    fun shareExport() {
+        coroutineScope.launch {
+            try {
+                val json = viewModel.exportJson()
+                val uri = withContext(Dispatchers.IO) {
+                    val exportDirectory = File(context.cacheDir, "wifi_exports").apply { mkdirs() }
+                    val exportFile = File(exportDirectory, EXPO_WIFI_EXPORT_FILE)
+                    exportFile.writeText(json, StandardCharsets.UTF_8)
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        exportFile,
+                    )
                 }
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, EXPO_WIFI_EXPORT_FILE)
+                    clipData = ClipData.newRawUri(EXPO_WIFI_EXPORT_FILE, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(
+                    Intent.createChooser(shareIntent, "Share Wi-Fi fingerprints"),
+                )
+                viewModel.reportExportComplete(success = true)
+            } catch (error: IOException) {
+                viewModel.reportExportComplete(success = false)
+            } catch (error: SecurityException) {
+                viewModel.reportExportComplete(success = false)
+            } catch (error: WifiFingerprintStorageException) {
+                viewModel.reportStorageFailure()
             }
         }
     }
@@ -200,6 +214,7 @@ fun WifiSurveyScreen(
                     )
                     NodeSelector(
                         nodeNames = graph.nodes.values
+                            .filter { it.id in ANCHOR_NODE_IDS }
                             .sortedBy { it.id }
                             .associate { it.id to it.name },
                         selectedNodeId = state.selectedNodeId,
@@ -259,7 +274,7 @@ fun WifiSurveyScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         OutlinedButton(
-                            onClick = { exportLauncher.launch("roboexpo-wifi-fingerprints.json") },
+                            onClick = { shareExport() },
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(stringResource(R.string.wifi_export))
@@ -399,6 +414,10 @@ private fun WifiSurveyMessage.toStringResource(): Int = when (this) {
     WifiSurveyMessage.EXPORT_COMPLETE -> R.string.wifi_export_complete
 }
 
+private val ANCHOR_NODE_IDS = setOf(
+    "J01", "J02", "J05", "J08", "J12", "J15", "J17", "J20", "J23", "J26",
+)
+
 private fun Context.findActivity(): Activity? {
     var context = this
     while (context is ContextWrapper) {
@@ -421,3 +440,4 @@ private fun InputStream.readUtf8Limited(maxBytes: Int): String {
 }
 
 private const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
+private const val EXPO_WIFI_EXPORT_FILE = "expo_wifi_fingerprints.json"

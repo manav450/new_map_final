@@ -66,6 +66,8 @@ interface PositioningEngine {
 
     fun correctWithWifi(estimate: WifiPositionEstimate)
 
+    fun snapToWifiAnchor(graph: VenueGraph, nodeId: String)
+
     fun setStepLengthMetres(stepLengthMetres: Double)
 }
 
@@ -96,7 +98,7 @@ class PdrEngine(
     }
 
     companion object {
-        const val DEFAULT_STEP_LENGTH_METRES = 0.7
+        const val DEFAULT_STEP_LENGTH_METRES = 0.36
         const val MIN_STEP_LENGTH_METRES = 0.35
         const val MAX_STEP_LENGTH_METRES = 1.4
     }
@@ -250,6 +252,31 @@ class FusionEngine @Inject constructor() : PositioningEngine {
             source = PositionSource.FUSED,
             uncertaintyMetres = (current.uncertaintyMetres * (1.0 - gain)).coerceAtLeast(MIN_UNCERTAINTY_METRES),
             snap = corrected,
+        )
+    }
+
+    @Synchronized
+    override fun snapToWifiAnchor(graph: VenueGraph, nodeId: String) {
+        val node = graph.nodes[nodeId] ?: throw IllegalArgumentException("Unknown Wi-Fi anchor '$nodeId'.")
+        val snap = GraphPositionSnap(
+            xMetres = node.xMetres,
+            yMetres = node.yMetres,
+            distanceMetres = 0.0,
+            edgeFromNodeId = node.id,
+            edgeToNodeId = node.id,
+            edgeFraction = 0.0,
+            nodeId = node.id,
+        )
+        this.graph = graph
+        currentSnap = snap
+        mutableEstimates.value = PositionEstimate(
+            xMetres = node.xMetres,
+            yMetres = node.yMetres,
+            headingDegrees = mutableEstimates.value?.headingDegrees ?: DEFAULT_HEADING_DEGREES,
+            confidence = FULL_CONFIDENCE,
+            source = PositionSource.FUSED,
+            uncertaintyMetres = 0.0,
+            snap = snap,
         )
     }
 

@@ -18,6 +18,7 @@ import com.roboexpo.navigator.domain.positioning.AccelerometerPeakDetector
 import com.roboexpo.navigator.domain.positioning.FusionEngine
 import com.roboexpo.navigator.domain.positioning.MotionSensorEvent
 import com.roboexpo.navigator.domain.positioning.MotionSensorProvider
+import com.roboexpo.navigator.domain.positioning.NodeWifiFingerprint
 import com.roboexpo.navigator.domain.positioning.PositionEstimate
 import com.roboexpo.navigator.domain.positioning.PositionEstimator
 import com.roboexpo.navigator.domain.positioning.PositionSource
@@ -251,7 +252,16 @@ class HomeViewModel @Inject constructor(
                 }
 
                 val estimate = withContext(Dispatchers.Default) {
-                    positionEstimator.estimate(graph, batch.accessPoints, fingerprints)
+                    findForwardWifiAnchor(
+                        graph = graph,
+                        routeNodeIds = current.route?.nodeIds,
+                        currentXMetres = current.positionEstimate?.xMetres
+                            ?: current.currentPositionNodeId?.let { graph.nodes[it]?.xMetres },
+                        currentYMetres = current.positionEstimate?.yMetres
+                            ?: current.currentPositionNodeId?.let { graph.nodes[it]?.yMetres },
+                        readings = batch.accessPoints,
+                        fingerprints = fingerprints,
+                    )
                 }
                 if (estimate == null) {
                     mutableState.update {
@@ -263,22 +273,11 @@ class HomeViewModel @Inject constructor(
                     return@launch
                 }
 
-                val confidencePercent = (estimate.confidence * PERCENT_MULTIPLIER).roundToInt()
-                if (estimate.confidence < FusionEngine.MIN_WIFI_CONFIDENCE) {
-                    mutableState.update {
-                        it.copy(
-                            wifiChecking = false,
-                            wifiCorrectionStatus = WifiCorrectionStatus.LowConfidence(confidencePercent),
-                        )
-                    }
-                    return@launch
-                }
-
-                positioningEngine.correctWithWifi(estimate)
+                positioningEngine.snapToWifiAnchor(graph, estimate)
                 mutableState.update {
                     it.copy(
                         wifiChecking = false,
-                        wifiCorrectionStatus = WifiCorrectionStatus.Applied(confidencePercent),
+                        wifiCorrectionStatus = WifiCorrectionStatus.Applied(PERCENT_MULTIPLIER),
                     )
                 }
             } catch (error: WifiScanException) {
@@ -301,6 +300,96 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
+
+    private fun findForwardWifiAnchor(
+        graph: VenueGraph,
+        routeNodeIds: List<String>?,
+        currentXMetres: Double?,
+        currentYMetres: Double?,
+        readings: List<com.roboexpo.navigator.domain.positioning.WifiScanReading>,
+        fingerprints: List<NodeWifiFingerprint>,
+    ): String? {
+        if (routeNodeIds.isNullOrEmpty() || currentXMetres == null || currentYMetres == null) return null
+        val strongReadings = readings
+            .filter { it.rssiDbm >= STRONG_WIFI_RSSI_DBM && it.bssid.isNotBlank() }
+            .associate { it.bssid.trim().uppercase(java.util.Locale.ROOT) to it.rssiDbm.toDouble() }
+        if (strongReadings.isEmpty()) return null
+
+        val routePositions = routeNodeIds.mapNotNull { graph.nodes[it] }
+        if (routePositions.size < 2) return null
+        var closestSegmentIndex = 0
+        var closestDistance = Double.POSITIVE_INFINITY
+        var traveledDistance = 0.0
+        var bestTraveledDistance = 0.0
+        for (index in 0 until routePositions.lastIndex) {
+            val segment = routePositions[index]
+            val next = routePositions[index + 1]
+            val dx = next.xMetres - segment.xMetres
+            val dy = next.yMetres - segment.yMetres
+            val lengthSquared = dx * dx + dy * dy
+            val fraction = if (lengthSquared == 0.0) {
+                0.0
+            } else {
+                (((currentXMetres - segment.xMetres) * dx + (currentYMetres - segment.yMetres) * dy) /
+                    lengthSquared).coerceIn(0.0, 1.0)
+            }
+            val projectedX = segment.xMetres + fraction * dx
+            val projectedY = segment.yMetres + fraction * dy
+            val distance = hypot(currentXMetres - projectedX, currentYMetres - projectedY)
+            val segmentDistance = graph.adjacency[segment.id]
+                ?.firstOrNull { it.nodeId == next.id }?.distanceMetres
+                ?: hypot(dx, dy)
+            if (distance < closestDistance) {
+                closestDistance = distance
+                closestSegmentIndex = index
+                bestTraveledDistance = traveledDistance + segmentDistance * fraction
+            }
+            traveledDistance += segmentDistance
+        }
+
+        val matchedAnchors = fingerprints
+            .filter { it.nodeId in WIFI_ANCHOR_NODE_IDS && it.nodeId in graph.nodes }
+            .mapNotNull { fingerprint ->
+                val routeIndex = routeNodeIds.indexOf(fingerprint.nodeId)
+                if (routeIndex < closestSegmentIndex) return@mapNotNull null
+                val expected = fingerprint.accessPoints
+                    .filter { it.averageRssiDbm >= STRONG_WIFI_RSSI_DBM }
+                    .associate { it.bssid.trim().uppercase(java.util.Locale.ROOT) to it.averageRssiDbm }
+                val shared = strongReadings.keys.intersect(expected.keys)
+                if (shared.isEmpty()) return@mapNotNull null
+                val node = graph.nodes.getValue(fingerprint.nodeId)
+                val distanceFromCurrent = hypot(node.xMetres - currentXMetres, node.yMetres - currentYMetres)
+                val rssError = shared.sumOf { bssid ->
+                    kotlin.math.abs(strongReadings.getValue(bssid) - expected.getValue(bssid))
+                } / shared.size
+                WifiAnchorCandidate(
+                    nodeId = fingerprint.nodeId,
+                    routeIndex = routeIndex,
+                    distanceFromCurrent = distanceFromCurrent,
+                    rssError = rssError,
+                )
+            }
+        if (matchedAnchors.isEmpty()) return null
+
+        val withinRadius = matchedAnchors.filter { it.distanceFromCurrent <= WIFI_AUTO_SNAP_RADIUS_METRES }
+        val selected = if (withinRadius.isNotEmpty()) {
+            withinRadius.minWithOrNull(
+                compareBy<WifiAnchorCandidate> { it.distanceFromCurrent }.thenBy { it.rssError },
+            )
+        } else {
+            matchedAnchors.minWithOrNull(
+                compareBy<WifiAnchorCandidate> { it.routeIndex }.thenBy { it.distanceFromCurrent },
+            )
+        }
+        return selected?.nodeId
+    }
+
+    private data class WifiAnchorCandidate(
+        val nodeId: String,
+        val routeIndex: Int,
+        val distanceFromCurrent: Double,
+        val rssError: Double,
+    )
 
     fun clearWifiStatus() {
         mutableState.update { it.copy(wifiCorrectionStatus = null) }
@@ -508,6 +597,11 @@ class HomeViewModel @Inject constructor(
         const val MAX_RECENT_DESTINATIONS = 5
         const val NEAREST_EDGE_ENDPOINT_THRESHOLD = 0.5
         const val PERCENT_MULTIPLIER = 100
+        const val STRONG_WIFI_RSSI_DBM = -85.0
+        const val WIFI_AUTO_SNAP_RADIUS_METRES = 10.0
+        val WIFI_ANCHOR_NODE_IDS = setOf(
+            "J01", "J02", "J05", "J08", "J12", "J15", "J17", "J20", "J23", "J26",
+        )
     }
 }
 

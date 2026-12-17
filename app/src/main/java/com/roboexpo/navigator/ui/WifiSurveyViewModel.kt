@@ -66,6 +66,7 @@ class WifiSurveyViewModel @Inject constructor(
     fun selectNode(nodeId: String) {
         if (mutableState.value.isScanning) return
         if (nodeId !in mutableState.value.graph?.nodes.orEmpty()) return
+        if (nodeId !in ANCHOR_NODE_IDS) return
         if (mutableState.value.selectedNodeId != nodeId) scanSamples.clear()
         mutableState.update {
             it.copy(
@@ -250,6 +251,9 @@ class WifiSurveyViewModel @Inject constructor(
     private companion object {
         const val TAG = "WifiSurveyViewModel"
         const val SURVEY_SCAN_COUNT = 3
+        val ANCHOR_NODE_IDS = setOf(
+            "J01", "J02", "J05", "J08", "J12", "J15", "J17", "J20", "J23", "J26",
+        )
     }
 }
 

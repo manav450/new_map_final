@@ -16,6 +16,7 @@ class WifiFingerprintPositioner @Inject constructor() : PositionEstimator {
     ): WifiPositionEstimate? {
         val observed = readings
             .filter { it.bssid.isNotBlank() }
+            .filter { it.rssiDbm >= WEAK_AP_RSSI_THRESHOLD_DBM }
             .associate { it.bssid.trim().uppercase(Locale.ROOT) to it.rssiDbm.toDouble() }
         if (observed.isEmpty()) return null
 
@@ -23,6 +24,7 @@ class WifiFingerprintPositioner @Inject constructor() : PositionEstimator {
             val node = graph.nodes[fingerprint.nodeId] ?: return@mapNotNull null
             val expected = fingerprint.accessPoints
                 .filter { it.bssid.isNotBlank() }
+                .filter { it.averageRssiDbm >= WEAK_AP_RSSI_THRESHOLD_DBM }
                 .associate { it.bssid.trim().uppercase(Locale.ROOT) to it.averageRssiDbm }
             compareSignals(observed, expected)?.let { comparison ->
                 Candidate(node, comparison.distance, comparison.sharedCount)
@@ -88,8 +90,9 @@ class WifiFingerprintPositioner @Inject constructor() : PositionEstimator {
 
     private companion object {
         const val NEIGHBOUR_COUNT = 3
+        const val WEAK_AP_RSSI_THRESHOLD_DBM = -85.0
         const val MISSING_BSSID_PENALTY_DB = 20.0
-        const val MIN_SHARED_BSSIDS_FOR_FULL_SUPPORT = 3.0
+        const val MIN_SHARED_BSSIDS_FOR_FULL_SUPPORT = 1.0
         const val RSSI_ERROR_FOR_LOW_CONFIDENCE = 25.0
         const val AMBIGUITY_SCORE_GAP_FOR_FULL_CONFIDENCE = 20.0
         const val MIN_AMBIGUITY_CONFIDENCE = 0.5

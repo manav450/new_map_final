@@ -16,7 +16,7 @@
     <string name="settings_mode_motion_desc">Uses QR hard anchors, manual on-demand Wi-Fi checks, and graph-constrained step and heading fusion while the map is open.</string>
     <string name="settings_step_length">Step length: %1$.2f m</string>
     <string name="settings_step_length_range">Valid range: %1$.2f m to %2$.2f m (default %3$.2f m)</string>
-    <string name="settings_step_length_reset">Reset to default (0.70 m)</string>
+    <string name="settings_step_length_reset">Reset to default (0.36 m)</string>
     <string name="settings_recovered_notice">Some saved settings were invalid and were safely reset to defaults.</string>
     <string name="settings_dismiss">Dismiss</string>
     <string name="settings_back">Back</string>
