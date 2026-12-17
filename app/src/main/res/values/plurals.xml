@@ -1,0 +1,6 @@
+<resources>
+    <plurals name="graph_nodes_count">
+        <item quantity="one">%1$d node is ready.</item>
+        <item quantity="other">%1$d nodes are ready.</item>
+    </plurals>
+</resources>

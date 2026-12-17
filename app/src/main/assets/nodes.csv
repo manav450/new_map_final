@@ -1,0 +1,66 @@
+id,type,name,x_m,y_m,qr_payload
+E01,entrance,Main Entrance (arch),0.0,22.32,NAV:E01
+E02,exit,Exit,39.81,22.32,NAV:E02
+R01,room,Kitchen,2.26,3.03,NAV:R01
+R02,room,Bedroom,6.79,3.03,NAV:R02
+R03,room,Living Room,3.03,7.75,NAV:R03
+R04,room,Rest Room,6.02,6.4,NAV:R04
+R05,room,Stall-03,3.03,11.62,NAV:R05
+R06,room,Stall-02,3.03,14.76,NAV:R06
+R07,room,Stall-01,3.03,17.91,NAV:R07
+R08,room,Elevated Platform Area,5.98,21.25,NAV:R08
+R09,room,Stall-10,12.85,17.95,NAV:R09
+R10,room,Crop Protection,12.04,3.8,NAV:R10
+R11,room,Dehusker & Fruit Dryer,14.76,9.36,NAV:R11
+R12,room,Kerambot,18.68,9.36,NAV:R12
+R13,room,SAR,32.18,4.56,NAV:R13
+R14,room,Stall-06,28.07,10.01,NAV:R14
+R15,room,Stall-07,31.06,10.01,NAV:R15
+R16,room,Paper Presentation,33.75,13.04,NAV:R16
+R17,room,Stall-04,18.68,13.35,NAV:R17
+R18,room,Juice Stall,21.97,13.35,NAV:R18
+R19,room,Coconut Stall,25.73,13.35,NAV:R19
+R20,room,Netravaad,18.22,19.48,NAV:R20
+R21,room,Neck+Chest Exp,21.97,19.48,NAV:R21
+R22,room,Stall-9,25.73,19.48,NAV:R22
+R23,room,Stall-8,28.72,19.48,NAV:R23
+R24,room,General Ward,16.26,21.97,NAV:R24
+R25,room,Surgery,21.97,21.97,NAV:R25
+R26,room,Stall-12,25.73,21.97,NAV:R26
+R27,room,Stall-13,28.72,21.97,NAV:R27
+R28,room,Stall-14,31.06,21.97,NAV:R28
+R29,room,Interactive Space,34.67,21.97,NAV:R29
+R30,zone,Home Zone (open area),6.02,4.18,NAV:R30
+R31,zone,Hospital Zone (open corridor),19.25,20.71,NAV:R31
+J01,junction,Junction J01,1.61,20.71,NAV:J01
+J02,junction,Junction J02,4.3,20.71,NAV:J02
+J03,junction,Junction J03,5.98,20.71,NAV:J03
+J04,junction,Junction J04,14.76,20.71,NAV:J04
+J05,junction,Junction J05,16.26,20.71,NAV:J05
+J06,junction,Junction J06,18.22,20.71,NAV:J06
+J07,junction,Junction J07,21.97,20.71,NAV:J07
+J08,junction,Junction J08,25.73,20.71,NAV:J08
+J09,junction,Junction J09,28.72,20.71,NAV:J09
+J10,junction,Junction J10,31.06,20.71,NAV:J10
+J11,junction,Junction J11,34.67,20.71,NAV:J11
+J12,junction,Junction J12,38.04,20.71,NAV:J12
+J13,junction,Junction J13,4.3,17.91,NAV:J13
+J14,junction,Junction J14,4.3,14.76,NAV:J14
+J15,junction,Junction J15,4.3,11.62,NAV:J15
+J16,junction,Junction J16,4.3,7.75,NAV:J16
+J17,junction,Junction J17,4.3,4.18,NAV:J17
+J18,junction,Junction J18,5.98,11.62,NAV:J18
+J19,junction,Junction J19,10.51,11.62,NAV:J19
+J20,junction,Junction J20,14.76,11.62,NAV:J20
+J21,junction,Junction J21,18.68,11.62,NAV:J21
+J22,junction,Junction J22,21.97,11.62,NAV:J22
+J23,junction,Junction J23,23.85,11.62,NAV:J23
+J24,junction,Junction J24,25.73,11.62,NAV:J24
+J25,junction,Junction J25,28.07,11.62,NAV:J25
+J26,junction,Junction J26,31.06,11.62,NAV:J26
+J27,junction,Junction J27,10.51,3.8,NAV:J27
+J28,junction,Junction J28,14.76,17.95,NAV:J28
+J29,junction,Junction J29,31.06,13.04,NAV:J29
+J30,junction,Junction J30,23.85,5.79,NAV:J30
+J31,junction,Junction J31,32.18,5.79,NAV:J31
+J32,junction,Junction J32,38.04,22.32,NAV:J32

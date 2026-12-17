@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/java/com/roboexpo/navigator/MainActivity.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/di/WifiPositioningModule.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/domain/pathfinding/RouteDeviationDetector.kt">
+        <error line="71" column="1" source="standard:indent" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/domain/positioning/MotionPositioning.kt">
+        <error line="126" column="1" source="standard:indent" />
+        <error line="288" column="1" source="standard:max-line-length" />
+        <error line="303" column="1" source="standard:indent" />
+        <error line="357" column="1" source="standard:max-line-length" />
+        <error line="372" column="1" source="standard:indent" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/domain/positioning/WifiFingerprintPositioner.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="77" column="1" source="standard:indent" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/domain/route/RouteBuilder.kt">
+        <error line="6" column="1" source="standard:no-unused-imports" />
+        <error line="24" column="1" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/positioning/AndroidMotionSensorProvider.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/positioning/AndroidWifiScanProvider.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/ui/GraphStatusViewModel.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/ui/NavigatorApp.kt">
+        <error line="17" column="1" source="standard:no-unused-imports" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/ui/WifiSurveyScreen.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="141" column="1" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/java/com/roboexpo/navigator/ui/WifiSurveyViewModel.kt">
+        <error line="3" column="1" source="standard:import-ordering" />
+    </file>
+    <file name="src/test/java/com/roboexpo/navigator/domain/pathfinding/PathfinderTest.kt">
+        <error line="4" column="1" source="standard:no-unused-imports" />
+    </file>
+</baseline>

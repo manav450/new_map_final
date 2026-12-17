@@ -1,0 +1,973 @@
+package com.roboexpo.navigator.ui.map
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.roboexpo.navigator.R
+import com.roboexpo.navigator.data.model.VenueGraph
+import com.roboexpo.navigator.data.settings.PositioningMode
+import com.roboexpo.navigator.domain.pathfinding.PathResult
+import com.roboexpo.navigator.domain.positioning.PositionEstimate
+import com.roboexpo.navigator.domain.positioning.WifiScanException
+import com.roboexpo.navigator.domain.route.DistanceFormatter
+import com.roboexpo.navigator.domain.route.Maneuver
+import com.roboexpo.navigator.domain.route.RouteGuidance
+import com.roboexpo.navigator.ui.HomeUiState
+import com.roboexpo.navigator.ui.HomeViewModel
+import com.roboexpo.navigator.ui.WifiCorrectionStatus
+import com.roboexpo.navigator.ui.title
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Displays the calibrated floorplan, route, position marker, and turn-by-turn route sheet. */
+@Composable
+fun RouteMapScreen(
+    onBack: () -> Unit,
+    onChangeDestination: () -> Unit,
+    onRescanQr: () -> Unit,
+    onDone: () -> Unit,
+    viewModel: HomeViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(viewModel, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.startMotionTracking()
+                Lifecycle.Event.ON_STOP -> viewModel.stopMotionTracking()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            viewModel.startMotionTracking()
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.stopMotionTracking()
+        }
+    }
+
+    val wifiPermissions = remember {
+        buildList {
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.NEARBY_WIFI_DEVICES)
+            }
+        }.toTypedArray()
+    }
+    var wifiPermissionDenied by rememberSaveable { mutableStateOf(false) }
+    val wifiPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        val allGranted = results.values.all { it }
+        wifiPermissionDenied = !allGranted
+        if (allGranted) {
+            viewModel.checkWifiPosition()
+        }
+    }
+
+    val backgroundState by floorplanState()
+    val graph = state.graph
+    val route = state.route
+    val guidance = state.routeGuidance
+    val destination = state.selectedDestinationId?.let { id -> graph?.nodes?.get(id) }
+    val currentPositionId = state.currentPositionNodeId ?: state.selectedStartId
+    val arrived = isArrivedAtDestination(destination, state.positionEstimate, currentPositionId)
+
+    val useMetricUnits = state.settings.useMetricUnits
+    val activeStep = guidance?.steps?.getOrNull(state.routeStepIndex) ?: guidance?.steps?.firstOrNull()
+    val spokenText = when {
+        route == null || guidance == null -> ""
+        arrived && destination != null -> stringResource(R.string.arrival_confirmation, destination.name)
+        activeStep != null -> DistanceFormatter.formatStepInstruction(activeStep, useMetricUnits)
+        else -> ""
+    }
+    val utteranceKey = if (route != null && guidance != null) {
+        "${route.nodeIds.joinToString("-")}|${state.routeStepIndex}|$arrived|$useMetricUnits"
+    } else {
+        ""
+    }
+    val voiceStatus = rememberRouteVoiceStatus(
+        voiceEnabled = state.settings.voiceEnabled && route != null && guidance != null,
+        utteranceKey = utteranceKey,
+        spokenText = spokenText,
+    )
+
+    when {
+        state.isLoading -> MapLoadingScreen()
+        graph == null -> MapErrorScreen(
+            message = state.loadError ?: stringResource(R.string.map_data_unavailable),
+            onBack = onBack,
+        )
+        route == null || guidance == null -> MapErrorScreen(
+            message = state.routeError ?: stringResource(R.string.map_route_unavailable),
+            onBack = onBack,
+        )
+        backgroundState is FloorplanState.Loading -> MapLoadingScreen()
+        backgroundState is FloorplanState.Failed -> MapErrorScreen(
+            message = (backgroundState as FloorplanState.Failed).message,
+            onBack = onBack,
+        )
+        backgroundState is FloorplanState.Ready -> RouteMapContent(
+            state = state,
+            graph = graph,
+            route = route,
+            guidance = guidance,
+            floorplan = (backgroundState as FloorplanState.Ready).image,
+            arrived = arrived,
+            voiceStatus = voiceStatus,
+            wifiPermissionDenied = wifiPermissionDenied,
+            onToggleDebugNodes = { viewModel.setShowDebugNodes(!state.settings.showDebugNodes) },
+            onCheckWifi = {
+                val hasPermissions = wifiPermissions.all { permission ->
+                    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+                }
+                if (hasPermissions) {
+                    wifiPermissionDenied = false
+                    viewModel.checkWifiPosition()
+                } else {
+                    wifiPermissionLauncher.launch(wifiPermissions)
+                }
+            },
+            onBack = onBack,
+            onChangeDestination = onChangeDestination,
+            onRescanQr = onRescanQr,
+            onDone = onDone,
+        )
+    }
+}
+
+private fun isArrivedAtDestination(
+    target: com.roboexpo.navigator.data.model.VenueNode?,
+    positionEstimate: PositionEstimate?,
+    currentPositionId: String?,
+): Boolean {
+    target ?: return false
+    return positionEstimate?.let { estimate ->
+        estimate.snap.nodeId == target.id ||
+            (
+                estimate.confidence >= ARRIVAL_MIN_CONFIDENCE &&
+                    hypot(target.xMetres - estimate.xMetres, target.yMetres - estimate.yMetres) <=
+                    ARRIVAL_RADIUS_METRES
+            )
+    } ?: (currentPositionId == target.id)
+}
+
+@Composable
+private fun floorplanState(): State<FloorplanState> {
+    val context = LocalContext.current
+    return produceState<FloorplanState>(initialValue = FloorplanState.Loading) {
+        value = try {
+            val image = withContext(Dispatchers.IO) {
+                context.assets.open(FLOORPLAN_ASSET).use { input ->
+                    BitmapFactory.decodeStream(input)?.asImageBitmap()
+                        ?: throw IOException("The bundled floorplan image could not be decoded.")
+                }
+            }
+            FloorplanState.Ready(image)
+        } catch (error: IOException) {
+            FloorplanState.Failed(error.message ?: context.getString(R.string.map_floorplan_unavailable))
+        }
+    }
+}
+
+@Composable
+private fun RouteMapContent(
+    state: HomeUiState,
+    graph: VenueGraph,
+    route: PathResult,
+    guidance: RouteGuidance,
+    floorplan: ImageBitmap,
+    arrived: Boolean,
+    voiceStatus: VoiceGuidanceStatus,
+    wifiPermissionDenied: Boolean,
+    onToggleDebugNodes: () -> Unit,
+    onCheckWifi: () -> Unit,
+    onBack: () -> Unit,
+    onChangeDestination: () -> Unit,
+    onRescanQr: () -> Unit,
+    onDone: () -> Unit,
+) {
+    var zoom by rememberSaveable { mutableFloatStateOf(DEFAULT_MAP_ZOOM) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val showDebugNodes = state.settings.showDebugNodes
+    var routeRevealTarget by remember(route.nodeIds) { mutableFloatStateOf(0f) }
+    val routeReveal by animateFloatAsState(
+        targetValue = routeRevealTarget,
+        animationSpec = tween(ROUTE_REVEAL_DURATION_MS),
+        label = "routeReveal",
+    )
+    LaunchedEffect(route.nodeIds) {
+        routeRevealTarget = COMPLETE_ROUTE_REVEAL
+    }
+    val destination = state.selectedDestinationId?.let(graph.nodes::get)
+    val currentPositionId = state.currentPositionNodeId ?: state.selectedStartId
+    val currentPosition = currentPositionId?.let(graph.nodes::get)
+    val positionEstimate = state.positionEstimate
+    val motionNotice = if (state.settings.positioningMode.allowsMotionUpdates) {
+        when (val availability = state.motionSensorAvailability) {
+            null -> null
+            else -> when {
+                !availability.headingSensorAvailable -> stringResource(R.string.motion_heading_unavailable)
+                !availability.stepSensorAvailable && !availability.accelerometerFallbackAvailable ->
+                    stringResource(R.string.motion_step_sensor_unavailable)
+                availability.accelerometerFallbackAvailable ->
+                    stringResource(R.string.motion_accelerometer_fallback)
+                else -> null
+            }
+        }
+    } else {
+        null
+    }
+    val wifiNotice = when {
+        wifiPermissionDenied -> stringResource(R.string.wifi_error_permission)
+        else -> state.wifiCorrectionStatus?.toNoticeText()
+    }
+    val ttsNotice = if (state.settings.voiceEnabled && voiceStatus == VoiceGuidanceStatus.UNAVAILABLE) {
+        stringResource(R.string.map_tts_unavailable)
+    } else {
+        null
+    }
+    val arrivalScale by animateFloatAsState(
+        targetValue = if (arrived) ARRIVAL_CARD_SCALE else NORMAL_CARD_SCALE,
+        animationSpec = tween(ARRIVAL_ANIMATION_DURATION_MS),
+        label = "arrivalScale",
+    )
+    val infiniteTransition = rememberInfiniteTransition(label = "positionPulse")
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = MIN_PULSE_PROGRESS,
+        targetValue = MAX_PULSE_PROGRESS,
+        animationSpec = infiniteRepeatable(
+            animation = tween(PULSE_DURATION_MS),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "positionPulse",
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        FloorplanCanvas(
+            floorplan = floorplan,
+            graph = graph,
+            route = route,
+            currentPositionId = currentPosition?.id,
+            positionEstimate = positionEstimate,
+            destinationId = destination?.id,
+            zoom = zoom,
+            pan = pan,
+            routeReveal = routeReveal,
+            pulse = pulse,
+            showDebugNodes = showDebugNodes,
+            onTransform = { centroid, panChange, zoomChange, canvasSize ->
+                val nextZoom = (zoom * zoomChange).coerceIn(MIN_MAP_ZOOM, MAX_MAP_ZOOM)
+                val zoomRatio = nextZoom / zoom
+                val centroidFromCenter = Offset(
+                    x = centroid.x - canvasSize.width / MAP_CENTER_DIVISOR,
+                    y = centroid.y - canvasSize.height / MAP_CENTER_DIVISOR,
+                )
+                pan = Offset(
+                    x = centroidFromCenter.x * (1f - zoomRatio) + pan.x * zoomRatio + panChange.x,
+                    y = centroidFromCenter.y * (1f - zoomRatio) + pan.y * zoomRatio + panChange.y,
+                )
+                zoom = nextZoom
+            },
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = TOP_BAR_OVERLAY_ALPHA))
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onBack,
+                modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+            ) {
+                Text(stringResource(R.string.navigate_back), color = Color.White)
+            }
+            TextButton(
+                onClick = onToggleDebugNodes,
+                modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+            ) {
+                Text(
+                    stringResource(if (showDebugNodes) R.string.hide_debug_nodes else R.string.show_debug_nodes),
+                    color = Color.White,
+                )
+            }
+            TextButton(
+                onClick = {
+                    zoom = DEFAULT_MAP_ZOOM
+                    pan = Offset.Zero
+                },
+                modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+            ) {
+                Text(stringResource(R.string.recenter_map), color = Color.White)
+            }
+        }
+        RouteInstructionSheet(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+            destinationName = destination?.name.orEmpty(),
+            route = route,
+            guidance = guidance,
+            activeStepIndex = state.routeStepIndex,
+            useMetricUnits = state.settings.useMetricUnits,
+            positioningMode = state.settings.positioningMode,
+            wifiChecking = state.wifiChecking,
+            wifiNotice = wifiNotice,
+            motionNotice = motionNotice,
+            ttsNotice = ttsNotice,
+            arrived = arrived,
+            expanded = expanded,
+            arrivalScale = arrivalScale,
+            onToggleExpanded = { expanded = !expanded },
+            onCheckWifi = onCheckWifi,
+            onChangeDestination = onChangeDestination,
+            onRescanQr = onRescanQr,
+            onDone = onDone,
+        )
+    }
+}
+
+@Composable
+private fun WifiCorrectionStatus.toNoticeText(): String = when (this) {
+    is WifiCorrectionStatus.Applied -> stringResource(R.string.map_wifi_applied, confidencePercent)
+    WifiCorrectionStatus.NoFingerprintsSaved -> stringResource(R.string.map_wifi_no_fingerprints)
+    WifiCorrectionStatus.ScanThrottled -> stringResource(R.string.map_wifi_throttled)
+    WifiCorrectionStatus.NoMatchingAccessPoints -> stringResource(R.string.map_wifi_no_match)
+    is WifiCorrectionStatus.LowConfidence -> stringResource(R.string.map_wifi_low_confidence, confidencePercent)
+    WifiCorrectionStatus.StorageError -> stringResource(R.string.map_wifi_storage_error)
+    is WifiCorrectionStatus.ScanError -> when (reason) {
+        WifiScanException.Reason.PERMISSION_REQUIRED -> stringResource(R.string.wifi_error_permission)
+        WifiScanException.Reason.WIFI_DISABLED -> stringResource(R.string.wifi_error_wifi_disabled)
+        WifiScanException.Reason.LOCATION_DISABLED -> stringResource(R.string.wifi_error_location_disabled)
+        WifiScanException.Reason.NO_ACCESS_POINTS -> stringResource(R.string.wifi_error_no_access_points)
+        WifiScanException.Reason.SCAN_TIMEOUT -> stringResource(R.string.wifi_error_scan_timeout)
+        WifiScanException.Reason.SCAN_FAILED -> stringResource(R.string.wifi_error_scan_failed)
+    }
+}
+
+@Composable
+private fun FloorplanCanvas(
+    floorplan: ImageBitmap,
+    graph: VenueGraph,
+    route: PathResult,
+    currentPositionId: String?,
+    positionEstimate: PositionEstimate?,
+    destinationId: String?,
+    zoom: Float,
+    pan: Offset,
+    routeReveal: Float,
+    pulse: Float,
+    showDebugNodes: Boolean,
+    onTransform: (Offset, Offset, Float, Size) -> Unit,
+) {
+    val positionColor = MaterialTheme.colorScheme.primary
+    val routeColor = MaterialTheme.colorScheme.tertiary
+    val destinationColor = MaterialTheme.colorScheme.error
+    val mapDescription = stringResource(R.string.map_canvas_description)
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { contentDescription = mapDescription }
+            .pointerInput(Unit) {
+                detectTransformGestures { centroid, panChange, zoomChange, _ ->
+                    onTransform(centroid, panChange, zoomChange, Size(size.width.toFloat(), size.height.toFloat()))
+                }
+            },
+    ) {
+        val imageWidth = floorplan.width.toFloat()
+        val imageHeight = floorplan.height.toFloat()
+        val baseScale = min(size.width / imageWidth, size.height / imageHeight)
+        val baseWidth = imageWidth * baseScale
+        val baseHeight = imageHeight * baseScale
+        val imageOrigin = Offset(
+            (size.width - baseWidth) / MAP_CENTER_DIVISOR,
+            (size.height - baseHeight) / MAP_CENTER_DIVISOR,
+        )
+        val center = Offset(size.width / MAP_CENTER_DIVISOR, size.height / MAP_CENTER_DIVISOR)
+
+        fun transformPoint(point: Offset): Offset {
+            val basePoint = imageOrigin + point * baseScale
+            return Offset(
+                x = center.x + pan.x + (basePoint.x - center.x) * zoom,
+                y = center.y + pan.y + (basePoint.y - center.y) * zoom,
+            )
+        }
+
+        val renderedOrigin = transformPoint(Offset.Zero)
+        drawImage(
+            image = floorplan,
+            dstOffset = IntOffset(renderedOrigin.x.roundToInt(), renderedOrigin.y.roundToInt()),
+            dstSize = IntSize(
+                width = (baseWidth * zoom).roundToInt().coerceAtLeast(MIN_IMAGE_DIMENSION_PX),
+                height = (baseHeight * zoom).roundToInt().coerceAtLeast(MIN_IMAGE_DIMENSION_PX),
+            ),
+        )
+
+        fun nodePoint(nodeId: String): Offset? {
+            val node = graph.nodes[nodeId] ?: return null
+            val pixel = MapCalibration.toPixel(node.xMetres, node.yMetres, floorplan.width, floorplan.height)
+            return transformPoint(pixel)
+        }
+
+        if (showDebugNodes) {
+            graph.nodes.values.forEach { node ->
+                nodePoint(node.id)?.let { point ->
+                    drawCircle(
+                        color = Color.Black.copy(alpha = DEBUG_NODE_ALPHA),
+                        radius = DEBUG_NODE_RADIUS_DP.dp.toPx(),
+                        center = point,
+                    )
+                }
+            }
+        }
+
+        val routeNodes = route.nodeIds.mapNotNull { nodeId -> nodePoint(nodeId) }
+        drawAnimatedRoute(graph, route.nodeIds, routeNodes, routeReveal, routeColor)
+
+        destinationId?.let(::nodePoint)?.let { point ->
+            drawDestinationPin(point, destinationColor)
+        }
+
+        val estimatedPoint = positionEstimate?.let { estimate ->
+            val pixel = MapCalibration.toPixel(
+                estimate.xMetres,
+                estimate.yMetres,
+                floorplan.width,
+                floorplan.height,
+            )
+            transformPoint(pixel)
+        }
+        val positionPoint = estimatedPoint ?: currentPositionId?.let(::nodePoint)
+        positionPoint?.let { point ->
+            positionEstimate?.let { estimate ->
+                val uncertaintyRadius = (
+                    estimate.uncertaintyMetres.coerceAtMost(MAX_DRAWN_UNCERTAINTY_METRES) *
+                        floorplan.width / MapCalibration.VENUE_WIDTH_METRES *
+                        baseScale * zoom
+                ).toFloat()
+                if (uncertaintyRadius > 0f) {
+                    drawCircle(
+                        color = positionColor.copy(alpha = UNCERTAINTY_RING_ALPHA),
+                        radius = uncertaintyRadius,
+                        center = point,
+                        style = Stroke(width = UNCERTAINTY_RING_STROKE_DP.dp.toPx()),
+                    )
+                }
+            }
+            drawHeadingCone(
+                position = point,
+                positionColor = positionColor,
+                headingDegrees = positionEstimate?.headingDegrees?.toFloat() ?: DEFAULT_HEADING_DEGREES,
+            )
+            drawCircle(
+                color = positionColor.copy(alpha = MAX_PULSE_ALPHA - pulse * PULSE_ALPHA_DELTA),
+                radius = POSITION_DOT_RADIUS_DP.dp.toPx() + pulse * PULSE_RADIUS_DELTA_DP.dp.toPx(),
+                center = point,
+                style = Stroke(width = POSITION_PULSE_STROKE_DP.dp.toPx()),
+            )
+            drawCircle(
+                color = positionColor,
+                radius = POSITION_DOT_RADIUS_DP.dp.toPx(),
+                center = point,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RouteInstructionSheet(
+    modifier: Modifier,
+    destinationName: String,
+    route: PathResult,
+    guidance: RouteGuidance,
+    activeStepIndex: Int,
+    useMetricUnits: Boolean,
+    positioningMode: PositioningMode,
+    wifiChecking: Boolean,
+    wifiNotice: String?,
+    motionNotice: String?,
+    ttsNotice: String?,
+    arrived: Boolean,
+    expanded: Boolean,
+    arrivalScale: Float,
+    onToggleExpanded: () -> Unit,
+    onCheckWifi: () -> Unit,
+    onChangeDestination: () -> Unit,
+    onRescanQr: () -> Unit,
+    onDone: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.animateContentSize(),
+        shape = RoundedCornerShape(topStart = SHEET_CORNER_DP.dp, topEnd = SHEET_CORNER_DP.dp),
+        tonalElevation = SHEET_ELEVATION_DP.dp,
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(top = 14.dp, bottom = 12.dp)
+                .animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val activeStep = guidance.steps.getOrNull(activeStepIndex) ?: guidance.steps.firstOrNull()
+            val formattedActiveInstruction = activeStep
+                ?.let { DistanceFormatter.formatStepInstruction(it, useMetricUnits) }
+                .orEmpty()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.map_mode_label, positioningMode.title()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!arrived && positioningMode.allowsWifiCorrections) {
+                    TextButton(
+                        onClick = onCheckWifi,
+                        enabled = !wifiChecking,
+                        modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (wifiChecking) R.string.map_checking_wifi else R.string.map_check_wifi,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            motionNotice?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+            wifiNotice?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            ttsNotice?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DirectionArrow(
+                    maneuver = activeStep?.maneuver ?: Maneuver.ARRIVE,
+                    description = formattedActiveInstruction,
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        if (arrived) stringResource(R.string.arrived_at_destination) else destinationName,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        stringResource(
+                            if (useMetricUnits) R.string.route_distance_m else R.string.route_distance_ft,
+                            DistanceFormatter.toDisplayDistance(route.distanceMetres, useMetricUnits),
+                        ),
+                    )
+                    Text(stringResource(R.string.route_eta, route.estimatedWalkingSeconds.toMinutes()))
+                }
+                TextButton(
+                    onClick = onToggleExpanded,
+                    modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+                ) {
+                    Text(stringResource(if (expanded) R.string.hide_route_steps else R.string.show_route_steps))
+                }
+            }
+            if (arrived) {
+                Text(
+                    stringResource(R.string.arrival_confirmation, destinationName),
+                    modifier = Modifier.graphicsScale(arrivalScale),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Text(
+                    stringResource(R.string.next_instruction),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    formattedActiveInstruction,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            if (expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = EXPANDED_STEPS_MAX_HEIGHT_DP.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    guidance.steps.forEachIndexed { index, step ->
+                        val stepText = DistanceFormatter.formatStepInstruction(step, useMetricUnits)
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                DirectionArrow(step.maneuver, stepText)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        stringResource(R.string.step_number, index + 1),
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                    Text(stepText)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (arrived) {
+                Button(
+                    onClick = onDone,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                ) {
+                    Text(stringResource(R.string.done))
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onChangeDestination,
+                        modifier = Modifier.weight(1f).heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                    ) {
+                        Text(stringResource(R.string.change_destination))
+                    }
+                    OutlinedButton(
+                        onClick = onRescanQr,
+                        modifier = Modifier.weight(1f).heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                    ) {
+                        Text(stringResource(R.string.rescan_to_correct_position))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectionArrow(maneuver: Maneuver, description: String) {
+    val contentDescription = description.ifBlank { stringResource(R.string.route_direction_icon) }
+    val arrowColor = MaterialTheme.colorScheme.primary
+    Canvas(
+        modifier = Modifier
+            .size(DIRECTION_ICON_SIZE_DP.dp)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
+        val center = Offset(size.width / MAP_CENTER_DIVISOR, size.height / MAP_CENTER_DIVISOR)
+        val strokeWidth = DIRECTION_ICON_STROKE_DP.dp.toPx()
+        val rotation = when (maneuver) {
+            Maneuver.LEFT -> LEFT_ARROW_ROTATION_DEGREES
+            Maneuver.RIGHT -> RIGHT_ARROW_ROTATION_DEGREES
+            Maneuver.U_TURN -> U_TURN_ARROW_ROTATION_DEGREES
+            Maneuver.STRAIGHT, Maneuver.ARRIVE -> NO_ARROW_ROTATION_DEGREES
+        }
+        rotate(rotation, center) {
+            val tip = Offset(center.x, center.y - size.height * ARROW_TIP_OFFSET_RATIO)
+            val shaftStart = Offset(center.x, center.y + size.height * ARROW_SHAFT_OFFSET_RATIO)
+            drawLine(
+                color = arrowColor,
+                start = shaftStart,
+                end = tip,
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = arrowColor,
+                start = tip,
+                end = Offset(tip.x - size.width * ARROW_HEAD_RATIO, tip.y + size.height * ARROW_HEAD_RATIO),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = arrowColor,
+                start = tip,
+                end = Offset(tip.x + size.width * ARROW_HEAD_RATIO, tip.y + size.height * ARROW_HEAD_RATIO),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHeadingCone(
+    position: Offset,
+    positionColor: Color,
+    headingDegrees: Float,
+) {
+    val conePath = Path().apply {
+        moveTo(position.x, position.y)
+        lineTo(position.x - HEADING_CONE_HALF_WIDTH_DP.dp.toPx(), position.y - HEADING_CONE_LENGTH_DP.dp.toPx())
+        lineTo(position.x + HEADING_CONE_HALF_WIDTH_DP.dp.toPx(), position.y - HEADING_CONE_LENGTH_DP.dp.toPx())
+        close()
+    }
+    rotate(headingDegrees, position) {
+        drawPath(conePath, positionColor.copy(alpha = HEADING_CONE_ALPHA))
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnimatedRoute(
+    graph: VenueGraph,
+    routeNodeIds: List<String>,
+    points: List<Offset>,
+    progress: Float,
+    routeColor: Color,
+) {
+    if (points.size < MIN_ROUTE_POINTS) return
+    val segmentDistances = routeNodeIds.zipWithNext().map { (fromId, toId) ->
+        graph.adjacency.getValue(fromId).first { it.nodeId == toId }.distanceMetres
+    }
+    val totalDistance = segmentDistances.sum()
+    var distanceBeforeSegment = 0.0
+    segmentDistances.forEachIndexed { index, segmentDistance ->
+        val visibleDistance = (totalDistance * progress - distanceBeforeSegment).coerceIn(0.0, segmentDistance)
+        if (visibleDistance > 0.0 && segmentDistance > 0.0) {
+            val fraction = (visibleDistance / segmentDistance).toFloat()
+            val start = points[index]
+            val end = points[index + 1]
+            val partialEnd = Offset(
+                x = start.x + (end.x - start.x) * fraction,
+                y = start.y + (end.y - start.y) * fraction,
+            )
+            drawLine(
+                color = routeColor,
+                start = start,
+                end = partialEnd,
+                strokeWidth = ROUTE_LINE_WIDTH_DP.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+        }
+        distanceBeforeSegment += segmentDistance
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDestinationPin(
+    position: Offset,
+    destinationColor: Color,
+) {
+    val pin = Path().apply {
+        moveTo(position.x, position.y + DESTINATION_PIN_HEIGHT_DP.dp.toPx())
+        cubicTo(
+            position.x - DESTINATION_PIN_HALF_WIDTH_DP.dp.toPx(),
+            position.y,
+            position.x - DESTINATION_PIN_HALF_WIDTH_DP.dp.toPx(),
+            position.y - DESTINATION_PIN_HEIGHT_DP.dp.toPx(),
+            position.x,
+            position.y - DESTINATION_PIN_HEIGHT_DP.dp.toPx(),
+        )
+        cubicTo(
+            position.x + DESTINATION_PIN_HALF_WIDTH_DP.dp.toPx(),
+            position.y - DESTINATION_PIN_HEIGHT_DP.dp.toPx(),
+            position.x + DESTINATION_PIN_HALF_WIDTH_DP.dp.toPx(),
+            position.y,
+            position.x,
+            position.y + DESTINATION_PIN_HEIGHT_DP.dp.toPx(),
+        )
+        close()
+    }
+    drawPath(pin, destinationColor)
+    drawCircle(color = Color.White, radius = DESTINATION_PIN_CENTER_RADIUS_DP.dp.toPx(), center = position)
+}
+
+private sealed interface FloorplanState {
+    data object Loading : FloorplanState
+    data class Ready(val image: ImageBitmap) : FloorplanState
+    data class Failed(val message: String) : FloorplanState
+}
+
+@Composable
+private fun MapLoadingScreen() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator()
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.map_loading))
+    }
+}
+
+@Composable
+private fun MapErrorScreen(message: String, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(stringResource(R.string.map_error_title), style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(8.dp))
+        Text(message)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onBack, modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp)) {
+            Text(stringResource(R.string.navigate_back))
+        }
+    }
+}
+
+private fun Double.toMinutes(): Int = kotlin.math.ceil(this / SECONDS_PER_MINUTE).toInt()
+
+private fun Modifier.graphicsScale(scale: Float) = graphicsLayer {
+    scaleX = scale
+    scaleY = scale
+}
+
+private const val FLOORPLAN_ASSET = "floorplan.png"
+private const val DEFAULT_MAP_ZOOM = 1f
+private const val MIN_MAP_ZOOM = 1f
+private const val MAX_MAP_ZOOM = 5f
+private const val MAP_CENTER_DIVISOR = 2f
+private const val MIN_IMAGE_DIMENSION_PX = 1
+private const val ROUTE_REVEAL_DURATION_MS = 850
+private const val COMPLETE_ROUTE_REVEAL = 1f
+private const val PULSE_DURATION_MS = 1_100
+private const val MIN_PULSE_PROGRESS = 0f
+private const val MAX_PULSE_PROGRESS = 1f
+private const val POSITION_DOT_RADIUS_DP = 8f
+private const val POSITION_PULSE_STROKE_DP = 2f
+private const val PULSE_RADIUS_DELTA_DP = 14f
+private const val MAX_PULSE_ALPHA = 0.45f
+private const val PULSE_ALPHA_DELTA = 0.35f
+private const val DEBUG_NODE_ALPHA = 0.4f
+private const val DEBUG_NODE_RADIUS_DP = 3f
+private const val ROUTE_LINE_WIDTH_DP = 7f
+private const val DIRECTION_ICON_SIZE_DP = 56
+private const val DIRECTION_ICON_STROKE_DP = 4f
+private const val LEFT_ARROW_ROTATION_DEGREES = -90f
+private const val RIGHT_ARROW_ROTATION_DEGREES = 90f
+private const val U_TURN_ARROW_ROTATION_DEGREES = 180f
+private const val NO_ARROW_ROTATION_DEGREES = 0f
+private const val ARROW_TIP_OFFSET_RATIO = 0.36f
+private const val ARROW_SHAFT_OFFSET_RATIO = 0.28f
+private const val ARROW_HEAD_RATIO = 0.22f
+private const val HEADING_CONE_HALF_WIDTH_DP = 16f
+private const val HEADING_CONE_LENGTH_DP = 34f
+private const val HEADING_CONE_ALPHA = 0.18f
+private const val UNCERTAINTY_RING_ALPHA = 0.35f
+private const val UNCERTAINTY_RING_STROKE_DP = 2f
+private const val DEFAULT_HEADING_DEGREES = 0f
+private const val ARRIVAL_RADIUS_METRES = 1.0
+private const val ARRIVAL_MIN_CONFIDENCE = 0.65
+private const val MAX_DRAWN_UNCERTAINTY_METRES = 8.0
+private const val DESTINATION_PIN_HEIGHT_DP = 16f
+private const val DESTINATION_PIN_HALF_WIDTH_DP = 9f
+private const val DESTINATION_PIN_CENTER_RADIUS_DP = 4f
+private const val SHEET_CORNER_DP = 24
+private const val SHEET_ELEVATION_DP = 8
+private const val EXPANDED_STEPS_MAX_HEIGHT_DP = 220
+private const val ARRIVAL_CARD_SCALE = 1.02f
+private const val NORMAL_CARD_SCALE = 1f
+private const val ARRIVAL_ANIMATION_DURATION_MS = 260
+private const val TOP_BAR_OVERLAY_ALPHA = 0.6f
+private const val MIN_ROUTE_POINTS = 2
+private const val MIN_OVERLAY_TOUCH_TARGET_DP = 48
+private const val MIN_TOUCH_TARGET_DP = 56
+private const val SECONDS_PER_MINUTE = 60.0
