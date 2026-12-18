@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle geometric lotus-petal backdrop behind the compass star -->
+    <path
+        android:fillColor="#29FFFFFF"
+        android:pathData="M54,28 C61,36 64,43 54,52 C44,43 47,36 54,28 Z" />
+    <path
+        android:fillColor="#24FFFFFF"
+        android:pathData="M34,46 C42,41 48,43 54,52 C44,54 38,52 34,46 Z" />
+    <path
+        android:fillColor="#24FFFFFF"
+        android:pathData="M74,46 C66,41 60,43 54,52 C64,54 70,52 74,46 Z" />
+
+    <!-- Disha: Crisp directional compass diamond pointing upward -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,26 L61.5,47.5 L54,53.5 L46.5,47.5 Z" />
+    <path
+        android:fillColor="#D9E8FF"
+        android:pathData="M54,53.5 L61.5,47.5 L54,60 L46.5,47.5 Z" />
+
+    <!-- Setu: Warm saffron-gold bridge arch connecting paths -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M29,71 Q54,54 79,71"
+        android:strokeColor="#FFF7B733"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M36,76 Q54,64 72,76"
+        android:strokeColor="#B3FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.6" />
+
+    <!-- Waypoint anchor center dot -->
+    <path
+        android:fillColor="#FF0E3F82"
+        android:pathData="M54,44.5 A4.5,4.5 0 1,1 53.99,44.5 Z" />
+    <path
+        android:fillColor="#FFF7B733"
+        android:pathData="M54,46.3 A2.7,2.7 0 1,1 53.99,46.3 Z" />
+</vector>

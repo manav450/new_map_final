@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -30,12 +31,19 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -54,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -66,9 +75,12 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -90,6 +102,12 @@ import com.roboexpo.navigator.domain.route.RouteGuidance
 import com.roboexpo.navigator.ui.HomeUiState
 import com.roboexpo.navigator.ui.HomeViewModel
 import com.roboexpo.navigator.ui.WifiCorrectionStatus
+import com.roboexpo.navigator.ui.components.DishaSetuSectionCard
+import com.roboexpo.navigator.ui.components.DishaSetuTopBar
+import com.roboexpo.navigator.ui.components.InlineNoticeBanner
+import com.roboexpo.navigator.ui.components.NoticeTone
+import com.roboexpo.navigator.ui.components.StatusPill
+import com.roboexpo.navigator.ui.theme.DishaSetuTokens
 import com.roboexpo.navigator.ui.title
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -360,8 +378,8 @@ private fun RouteMapContent(
         null
     }
     val wifiNotice = when {
-        wifiPermissionDenied -> stringResource(R.string.wifi_error_permission)
-        else -> state.wifiCorrectionStatus?.toNoticeText()
+        wifiPermissionDenied -> NoticeTone.WARNING to stringResource(R.string.wifi_error_permission)
+        else -> state.wifiCorrectionStatus?.toNoticeBanner()
     }
     val ttsNotice = if (state.settings.voiceEnabled && voiceStatus == VoiceGuidanceStatus.UNAVAILABLE) {
         stringResource(R.string.map_tts_unavailable)
@@ -384,7 +402,11 @@ private fun RouteMapContent(
         label = "positionPulse",
     )
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DishaSetuTokens.colors.mapBackdrop),
+    ) {
         FloorplanCanvas(
             floorplan = floorplan,
             graph = graph,
@@ -411,32 +433,140 @@ private fun RouteMapContent(
                 zoom = nextZoom
             },
         )
-        Row(
+
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = TOP_BAR_OVERLAY_ALPHA))
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(
-                onClick = onBack,
-                modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.navigate_back), color = Color.White)
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(DishaSetuTokens.radii.lg),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = FLOATING_SURFACE_ALPHA),
+                    shadowElevation = 4.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.size(MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_back),
+                                contentDescription = stringResource(R.string.navigate_back),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            Text(
+                                text = destination?.name.orEmpty(),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (arrived) {
+                                        R.string.arrived_at_destination
+                                    } else {
+                                        R.string.map_guidance_hint
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(DishaSetuTokens.radii.lg),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = FLOATING_SURFACE_ALPHA),
+                    shadowElevation = 4.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    TextButton(
+                        onClick = {
+                            zoom = DEFAULT_MAP_ZOOM
+                            pan = Offset.Zero
+                        },
+                        modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_compass_recenter),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.recenter_map))
+                    }
+                }
             }
-            TextButton(
-                onClick = {
-                    zoom = DEFAULT_MAP_ZOOM
-                    pan = Offset.Zero
-                },
-                modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
             ) {
-                Text(stringResource(R.string.recenter_map), color = Color.White)
+                MapLegendPill()
+                Surface(
+                    shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = FLOATING_SURFACE_ALPHA),
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column {
+                        IconButton(
+                            onClick = { zoom = (zoom * ZOOM_BUTTON_STEP).coerceIn(MIN_MAP_ZOOM, MAX_MAP_ZOOM) },
+                            enabled = zoom < MAX_MAP_ZOOM,
+                            modifier = Modifier.size(MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_zoom_in),
+                                contentDescription = stringResource(R.string.map_zoom_in),
+                            )
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.width(36.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        IconButton(
+                            onClick = {
+                                val nextZoom = (zoom / ZOOM_BUTTON_STEP).coerceIn(MIN_MAP_ZOOM, MAX_MAP_ZOOM)
+                                zoom = nextZoom
+                                if (nextZoom <= MIN_MAP_ZOOM) pan = Offset.Zero
+                            },
+                            enabled = zoom > MIN_MAP_ZOOM,
+                            modifier = Modifier.size(MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_zoom_out),
+                                contentDescription = stringResource(R.string.map_zoom_out),
+                            )
+                        }
+                    }
+                }
             }
         }
+
         RouteInstructionSheet(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -464,14 +594,57 @@ private fun RouteMapContent(
 }
 
 @Composable
-private fun WifiCorrectionStatus.toNoticeText(): String = when (this) {
-    is WifiCorrectionStatus.Applied -> stringResource(R.string.map_wifi_applied, confidencePercent)
-    WifiCorrectionStatus.NoFingerprintsSaved -> stringResource(R.string.map_wifi_no_fingerprints)
-    WifiCorrectionStatus.ScanThrottled -> stringResource(R.string.map_wifi_throttled)
-    WifiCorrectionStatus.NoMatchingAccessPoints -> stringResource(R.string.map_wifi_no_match)
-    is WifiCorrectionStatus.LowConfidence -> stringResource(R.string.map_wifi_low_confidence, confidencePercent)
-    WifiCorrectionStatus.StorageError -> stringResource(R.string.map_wifi_storage_error)
-    is WifiCorrectionStatus.ScanError -> when (reason) {
+private fun MapLegendPill() {
+    val mapColors = DishaSetuTokens.colors
+    Surface(
+        shape = RoundedCornerShape(percent = 50),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = FLOATING_SURFACE_ALPHA),
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LegendItem(color = mapColors.positionMarker, label = stringResource(R.string.map_legend_you))
+            LegendItem(color = mapColors.routeLine, label = stringResource(R.string.map_legend_route))
+            LegendItem(color = mapColors.destinationMarker, label = stringResource(R.string.map_legend_destination))
+        }
+    }
+}
+
+@Composable
+private fun LegendItem(color: Color, label: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun WifiCorrectionStatus.toNoticeBanner(): Pair<NoticeTone, String> = when (this) {
+    is WifiCorrectionStatus.Applied ->
+        NoticeTone.SUCCESS to stringResource(R.string.map_wifi_applied, confidencePercent)
+    WifiCorrectionStatus.NoFingerprintsSaved -> NoticeTone.WARNING to stringResource(R.string.map_wifi_no_fingerprints)
+    WifiCorrectionStatus.ScanThrottled -> NoticeTone.WARNING to stringResource(R.string.map_wifi_throttled)
+    WifiCorrectionStatus.NoMatchingAccessPoints -> NoticeTone.INFO to stringResource(R.string.map_wifi_no_match)
+    is WifiCorrectionStatus.LowConfidence ->
+        NoticeTone.INFO to stringResource(R.string.map_wifi_low_confidence, confidencePercent)
+    WifiCorrectionStatus.StorageError -> NoticeTone.ERROR to stringResource(R.string.map_wifi_storage_error)
+    is WifiCorrectionStatus.ScanError -> NoticeTone.WARNING to when (reason) {
         WifiScanException.Reason.PERMISSION_REQUIRED -> stringResource(R.string.wifi_error_permission)
         WifiScanException.Reason.WIFI_DISABLED -> stringResource(R.string.wifi_error_wifi_disabled)
         WifiScanException.Reason.LOCATION_DISABLED -> stringResource(R.string.wifi_error_location_disabled)
@@ -496,10 +669,12 @@ private fun FloorplanCanvas(
     showDebugNodes: Boolean,
     onTransform: (Offset, Offset, Float, Size) -> Unit,
 ) {
-    // Keep navigation markers distinct from room labels and colored walls on the plan.
-    val positionColor = Color(0xFF00796B)
-    val routeColor = Color(0xFF1769AA)
-    val destinationColor = Color(0xFFD1495B)
+    val mapColors = DishaSetuTokens.colors
+    val positionColor = mapColors.positionMarker
+    val routeColor = mapColors.routeLine
+    val routeHaloColor = mapColors.routeHalo
+    val destinationColor = mapColors.destinationMarker
+    val backdropColor = mapColors.mapBackdrop
     val mapDescription = stringResource(R.string.map_canvas_description)
     Canvas(
         modifier = Modifier
@@ -511,7 +686,7 @@ private fun FloorplanCanvas(
                 }
             },
     ) {
-        drawRect(Color(0xFFF4F7FA))
+        drawRect(backdropColor)
         val imageWidth = floorplan.width.toFloat()
         val imageHeight = floorplan.height.toFloat()
         val baseScale = min(size.width / imageWidth, size.height / imageHeight)
@@ -560,7 +735,7 @@ private fun FloorplanCanvas(
         }
 
         val routeNodes = route.nodeIds.mapNotNull { nodeId -> nodePoint(nodeId) }
-        drawAnimatedRoute(graph, route.nodeIds, routeNodes, routeReveal, routeColor)
+        drawAnimatedRoute(graph, route.nodeIds, routeNodes, routeReveal, routeHaloColor, routeColor)
 
         destinationId?.let(::nodePoint)?.let { point ->
             drawDestinationPin(point, destinationColor)
@@ -604,6 +779,11 @@ private fun FloorplanCanvas(
                 style = Stroke(width = POSITION_PULSE_STROKE_DP.dp.toPx()),
             )
             drawCircle(
+                color = Color.White,
+                radius = (POSITION_DOT_RADIUS_DP + POSITION_WHITE_RING_DP).dp.toPx(),
+                center = point,
+            )
+            drawCircle(
                 color = positionColor,
                 radius = POSITION_DOT_RADIUS_DP.dp.toPx(),
                 center = point,
@@ -622,7 +802,7 @@ private fun RouteInstructionSheet(
     useMetricUnits: Boolean,
     positioningMode: PositioningMode,
     wifiChecking: Boolean,
-    wifiNotice: String?,
+    wifiNotice: Pair<NoticeTone, String>?,
     motionNotice: String?,
     ttsNotice: String?,
     arrived: Boolean,
@@ -638,16 +818,30 @@ private fun RouteInstructionSheet(
         modifier = modifier.animateContentSize(),
         shape = RoundedCornerShape(topStart = SHEET_CORNER_DP.dp, topEnd = SHEET_CORNER_DP.dp),
         tonalElevation = SHEET_ELEVATION_DP.dp,
+        shadowElevation = 10.dp,
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(top = 14.dp, bottom = 12.dp)
+                .padding(horizontal = DishaSetuTokens.spacing.xl)
+                .padding(top = 10.dp, bottom = 14.dp)
                 .animateContentSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(MaterialTheme.colorScheme.outline),
+                )
+            }
+
             val activeStep = guidance.steps.getOrNull(activeStepIndex) ?: guidance.steps.firstOrNull()
             val formattedActiveInstruction = activeStep
                 ?.let { DistanceFormatter.formatStepInstruction(it, useMetricUnits) }
@@ -658,17 +852,24 @@ private fun RouteInstructionSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.map_mode_label, positioningMode.title()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                StatusPill(
+                    label = stringResource(R.string.map_mode_label, positioningMode.title()),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (!arrived && positioningMode.allowsWifiCorrections) {
-                    TextButton(
+                    FilledTonalButton(
                         onClick = onCheckWifi,
                         enabled = !wifiChecking,
                         modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
+                        shape = RoundedCornerShape(percent = 50),
                     ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_wifi),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             stringResource(
                                 if (wifiChecking) R.string.map_checking_wifi else R.string.map_check_wifi,
@@ -679,80 +880,147 @@ private fun RouteInstructionSheet(
             }
 
             motionNotice?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
+                InlineNoticeBanner(text = it, tone = NoticeTone.WARNING)
             }
-            wifiNotice?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
+            wifiNotice?.let { (tone, text) ->
+                InlineNoticeBanner(text = text, tone = tone)
             }
             ttsNotice?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                InlineNoticeBanner(text = it, tone = NoticeTone.INFO)
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DirectionArrow(
-                    maneuver = activeStep?.maneuver ?: Maneuver.ARRIVE,
-                    description = formattedActiveInstruction,
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    color = if (arrived) {
+                        DishaSetuTokens.colors.successContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                ) {
+                    Box(
+                        modifier = Modifier.size(DIRECTION_CONTAINER_SIZE_DP.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (arrived) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check_circle),
+                                contentDescription = stringResource(R.string.arrived_at_destination),
+                                tint = DishaSetuTokens.colors.success,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        } else {
+                            DirectionArrow(
+                                maneuver = activeStep?.maneuver ?: Maneuver.ARRIVE,
+                                description = formattedActiveInstruction,
+                            )
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
-                        if (arrived) stringResource(R.string.arrived_at_destination) else destinationName,
+                        text = if (arrived) stringResource(R.string.arrived_at_destination) else destinationName,
                         style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        stringResource(
-                            if (useMetricUnits) R.string.route_distance_m else R.string.route_distance_ft,
-                            DistanceFormatter.toDisplayDistance(route.distanceMetres, useMetricUnits),
-                        ),
+                        text = buildString {
+                            append(
+                                stringResource(
+                                    if (useMetricUnits) R.string.route_distance_m else R.string.route_distance_ft,
+                                    DistanceFormatter.toDisplayDistance(route.distanceMetres, useMetricUnits),
+                                ),
+                            )
+                            append(" • ")
+                            append(stringResource(R.string.route_eta, route.estimatedWalkingSeconds.toMinutes()))
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(stringResource(R.string.route_eta, route.estimatedWalkingSeconds.toMinutes()))
                 }
                 TextButton(
                     onClick = onToggleExpanded,
                     modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
                 ) {
                     Text(stringResource(if (expanded) R.string.hide_route_steps else R.string.show_route_steps))
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        painter = painterResource(
+                            if (expanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more,
+                        ),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
+
             if (arrived) {
-                Text(
-                    stringResource(R.string.arrival_confirmation, destinationName),
-                    modifier = Modifier.graphicsScale(arrivalScale),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsScale(arrivalScale),
+                    shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    color = DishaSetuTokens.colors.successContainer,
+                ) {
+                    Text(
+                        text = stringResource(R.string.arrival_confirmation, destinationName),
+                        modifier = Modifier.padding(14.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DishaSetuTokens.colors.onSuccessContainer,
+                    )
+                }
             } else {
-                Text(
-                    stringResource(R.string.next_instruction),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                    formattedActiveInstruction,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.next_instruction),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = formattedActiveInstruction,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (!expanded) {
+                            Text(
+                                text = stringResource(R.string.map_next_step_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = stringResource(R.string.map_rescan_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
+
             if (positioningMode.allowsAutomaticWifiUpdates) {
-                Text(
-                    stringResource(R.string.map_live_wifi_active),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                InlineNoticeBanner(
+                    text = stringResource(R.string.map_live_wifi_active),
+                    tone = NoticeTone.INFO,
+                    iconRes = R.drawable.ic_wifi,
                 )
             }
+
             if (expanded) {
                 Column(
                     modifier = Modifier
@@ -763,48 +1031,92 @@ private fun RouteInstructionSheet(
                 ) {
                     guidance.steps.forEachIndexed { index, step ->
                         val stepText = DistanceFormatter.formatStepInstruction(step, useMetricUnits)
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        val isCurrent = index == activeStepIndex && !arrived
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isCurrent) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                            ),
+                            border = if (isCurrent) {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                            } else {
+                                null
+                            },
+                        ) {
                             Row(
                                 modifier = Modifier.padding(12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 DirectionArrow(step.maneuver, stepText)
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        stringResource(R.string.step_number, index + 1),
-                                        style = MaterialTheme.typography.labelLarge,
+                                        text = stringResource(R.string.step_number, index + 1),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
-                                    Text(stepText)
+                                    Text(
+                                        text = stepText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
+
             if (arrived) {
                 Button(
                     onClick = onDone,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                    shape = RoundedCornerShape(DishaSetuTokens.radii.md),
                 ) {
                     Text(stringResource(R.string.done))
                 }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
                         onClick = onChangeDestination,
-                        modifier = Modifier.weight(1f).heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
                     ) {
-                        Text(stringResource(R.string.change_destination))
+                        Text(
+                            text = stringResource(R.string.change_destination),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     OutlinedButton(
                         onClick = onRescanQr,
-                        modifier = Modifier.weight(1f).heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
                     ) {
-                        Text(stringResource(R.string.rescan_to_correct_position))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_qr_code_scanner),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.rescan_to_correct_position),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -878,6 +1190,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnimatedRoute(
     routeNodeIds: List<String>,
     points: List<Offset>,
     progress: Float,
+    haloColor: Color,
     routeColor: Color,
 ) {
     if (points.size < MIN_ROUTE_POINTS) return
@@ -885,6 +1198,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnimatedRoute(
         graph.adjacency.getValue(fromId).first { it.nodeId == toId }.distanceMetres
     }
     val totalDistance = segmentDistances.sum()
+    val segments = mutableListOf<Pair<Offset, Offset>>()
     var distanceBeforeSegment = 0.0
     segmentDistances.forEachIndexed { index, segmentDistance ->
         val visibleDistance = (totalDistance * progress - distanceBeforeSegment).coerceIn(0.0, segmentDistance)
@@ -896,15 +1210,27 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnimatedRoute(
                 x = start.x + (end.x - start.x) * fraction,
                 y = start.y + (end.y - start.y) * fraction,
             )
-            drawLine(
-                color = routeColor,
-                start = start,
-                end = partialEnd,
-                strokeWidth = ROUTE_LINE_WIDTH_DP.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
+            segments += start to partialEnd
         }
         distanceBeforeSegment += segmentDistance
+    }
+    segments.forEach { (start, end) ->
+        drawLine(
+            color = haloColor,
+            start = start,
+            end = end,
+            strokeWidth = ROUTE_HALO_WIDTH_DP.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+    }
+    segments.forEach { (start, end) ->
+        drawLine(
+            color = routeColor,
+            start = start,
+            end = end,
+            strokeWidth = ROUTE_LINE_WIDTH_DP.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
     }
 }
 
@@ -932,6 +1258,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDestinationPin(
         )
         close()
     }
+    drawPath(
+        path = pin,
+        color = Color.White,
+        style = Stroke(width = 3.dp.toPx()),
+    )
     drawPath(pin, destinationColor)
     drawCircle(color = Color.White, radius = DESTINATION_PIN_CENTER_RADIUS_DP.dp.toPx(), center = position)
 }
@@ -947,28 +1278,52 @@ private data class FloorplanImages(val original: ImageBitmap, val visitor: Image
 @Composable
 private fun MapLoadingScreen() {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DishaSetuTokens.colors.mapBackdrop),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         CircularProgressIndicator()
         Spacer(Modifier.height(16.dp))
-        Text(stringResource(R.string.map_loading))
+        Text(
+            text = stringResource(R.string.map_loading),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 @Composable
 private fun MapErrorScreen(message: String, onBack: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DishaSetuTokens.colors.mapBackdrop)
+            .padding(24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(stringResource(R.string.map_error_title), style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(8.dp))
-        Text(message)
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onBack, modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp)) {
-            Text(stringResource(R.string.navigate_back))
+        DishaSetuTopBar(
+            title = stringResource(R.string.map_error_title),
+            onBack = onBack,
+        )
+        Spacer(Modifier.height(12.dp))
+        DishaSetuSectionCard {
+            Text(
+                text = stringResource(R.string.map_error_title),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            InlineNoticeBanner(text = message, tone = NoticeTone.ERROR)
+            Button(
+                onClick = onBack,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+                shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+            ) {
+                Text(stringResource(R.string.navigate_back))
+            }
         }
     }
 }
@@ -984,6 +1339,8 @@ private const val FLOORPLAN_ASSET = "floorplan.png"
 private const val DEFAULT_MAP_ZOOM = 1f
 private const val MIN_MAP_ZOOM = 1f
 private const val MAX_MAP_ZOOM = 5f
+private const val ZOOM_BUTTON_STEP = 1.4f
+private const val FLOATING_SURFACE_ALPHA = 0.94f
 private const val MAP_CENTER_DIVISOR = 2f
 private const val MIN_IMAGE_DIMENSION_PX = 1
 private const val ROUTE_REVEAL_DURATION_MS = 850
@@ -992,6 +1349,7 @@ private const val PULSE_DURATION_MS = 1_100
 private const val MIN_PULSE_PROGRESS = 0f
 private const val MAX_PULSE_PROGRESS = 1f
 private const val POSITION_DOT_RADIUS_DP = 8f
+private const val POSITION_WHITE_RING_DP = 2.5f
 private const val POSITION_PULSE_STROKE_DP = 2f
 private const val PULSE_RADIUS_DELTA_DP = 14f
 private const val MAX_PULSE_ALPHA = 0.45f
@@ -1018,9 +1376,11 @@ private val MUTED_WALL_PLUM = 0xFF7A78B8.toInt()
 private val MUTED_WALL_CORAL = 0xFFD16F75.toInt()
 private val MUTED_WALL_AMBER = 0xFFD19A63.toInt()
 private val MUTED_PLAN_SAGE = 0xFF71A68E.toInt()
-private const val ROUTE_LINE_WIDTH_DP = 7f
-private const val DIRECTION_ICON_SIZE_DP = 56
-private const val DIRECTION_ICON_STROKE_DP = 4f
+private const val ROUTE_HALO_WIDTH_DP = 10.5f
+private const val ROUTE_LINE_WIDTH_DP = 6.5f
+private const val DIRECTION_CONTAINER_SIZE_DP = 52
+private const val DIRECTION_ICON_SIZE_DP = 36
+private const val DIRECTION_ICON_STROKE_DP = 3.5f
 private const val LEFT_ARROW_ROTATION_DEGREES = -90f
 private const val RIGHT_ARROW_ROTATION_DEGREES = 90f
 private const val U_TURN_ARROW_ROTATION_DEGREES = 180f
@@ -1046,8 +1406,7 @@ private const val EXPANDED_STEPS_MAX_HEIGHT_DP = 220
 private const val ARRIVAL_CARD_SCALE = 1.02f
 private const val NORMAL_CARD_SCALE = 1f
 private const val ARRIVAL_ANIMATION_DURATION_MS = 260
-private const val TOP_BAR_OVERLAY_ALPHA = 0.6f
 private const val MIN_ROUTE_POINTS = 2
 private const val MIN_OVERLAY_TOUCH_TARGET_DP = 48
-private const val MIN_TOUCH_TARGET_DP = 56
+private const val MIN_TOUCH_TARGET_DP = 52
 private const val SECONDS_PER_MINUTE = 60.0

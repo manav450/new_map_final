@@ -12,26 +12,30 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -41,9 +45,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -56,6 +65,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.roboexpo.navigator.R
 import com.roboexpo.navigator.domain.positioning.WifiFingerprintStorageException
 import com.roboexpo.navigator.domain.positioning.WifiPositionEstimate
+import com.roboexpo.navigator.ui.components.CampusBackdropContainer
+import com.roboexpo.navigator.ui.components.DishaSetuSectionCard
+import com.roboexpo.navigator.ui.components.DishaSetuTopBar
+import com.roboexpo.navigator.ui.components.InlineNoticeBanner
+import com.roboexpo.navigator.ui.components.NoticeTone
+import com.roboexpo.navigator.ui.components.StatusPill
+import com.roboexpo.navigator.ui.theme.DishaSetuTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,7 +83,6 @@ import java.nio.charset.StandardCharsets
 import kotlin.math.roundToInt
 
 /** Hidden developer tool for collecting, transferring, and testing venue Wi-Fi surveys. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WifiSurveyScreen(
     onBack: () -> Unit,
@@ -168,129 +183,203 @@ fun WifiSurveyScreen(
         activity?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, permission) } == true
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.wifi_survey_title)) },
-                navigationIcon = {
-                    OutlinedButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) {
-                        Text(stringResource(R.string.navigate_back))
-                    }
-                },
-            )
-        },
-    ) { contentPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.wifi_survey_description), style = MaterialTheme.typography.bodyLarge)
-            when {
-                state.isLoading -> CircularProgressIndicator()
-                state.graphError != null -> Text(
-                    stringResource(R.string.wifi_survey_graph_error),
-                    color = MaterialTheme.colorScheme.error,
+    CampusBackdropContainer {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                DishaSetuTopBar(
+                    title = stringResource(R.string.wifi_survey_title),
+                    subtitle = stringResource(R.string.wifi_survey_subtitle),
+                    onBack = onBack,
                 )
-                graph != null -> {
+            },
+        ) { contentPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        horizontal = DishaSetuTokens.spacing.xl,
+                        vertical = DishaSetuTokens.spacing.lg,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(DishaSetuTokens.spacing.lg),
+            ) {
+                DishaSetuSectionCard {
                     Text(
-                        stringResource(R.string.wifi_fingerprint_count, state.fingerprintCount),
-                        style = MaterialTheme.typography.titleMedium,
+                        text = stringResource(R.string.wifi_survey_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    PermissionPanel(
-                        hasPermissions = hasPermissions,
-                        permissionDenied = permissionDenied,
-                        shouldShowRationale = shouldShowRationale,
-                        onRequest = { permissionsLauncher.launch(requestedPermissions) },
-                        onOpenSettings = {
-                            val intent = Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
+                    when {
+                        state.isLoading -> Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                            Text(stringResource(R.string.graph_loading))
+                        }
+                        state.graphError != null -> InlineNoticeBanner(
+                            text = stringResource(R.string.wifi_survey_graph_error),
+                            tone = NoticeTone.ERROR,
+                        )
+                        graph != null -> {
+                            StatusPill(
+                                label = stringResource(R.string.wifi_fingerprint_count, state.fingerprintCount),
+                                iconRes = R.drawable.ic_wifi,
                             )
-                            context.startActivity(intent)
-                        },
-                    )
-                    NodeSelector(
-                        nodeNames = graph.nodes.values
-                            .filter { it.id in ANCHOR_NODE_IDS }
-                            .sortedBy { it.id }
-                            .associate { it.id to it.name },
-                        selectedNodeId = state.selectedNodeId,
-                        expanded = nodeMenuExpanded,
-                        enabled = !state.isScanning,
-                        onExpandedChange = { nodeMenuExpanded = it },
-                        onSelect = viewModel::selectNode,
-                    )
-                    Text(
-                        stringResource(
-                            R.string.wifi_survey_progress,
-                            state.capturedScanCount,
-                            state.surveyScanGoal,
-                        ),
-                    )
-                    Button(
-                        onClick = viewModel::captureSurveyScan,
-                        enabled = hasPermissions && state.selectedNodeId != null && !state.isScanning,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.wifi_capture_scan))
-                    }
-                    OutlinedButton(
-                        onClick = viewModel::estimateCurrentPosition,
-                        enabled = hasPermissions && state.fingerprintCount > 0 && !state.isScanning,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.wifi_try_estimate))
-                    }
-                    if (state.isScanning) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CircularProgressIndicator()
-                            Text(stringResource(R.string.wifi_scanning))
+                            PermissionPanel(
+                                hasPermissions = hasPermissions,
+                                permissionDenied = permissionDenied,
+                                shouldShowRationale = shouldShowRationale,
+                                onRequest = { permissionsLauncher.launch(requestedPermissions) },
+                                onOpenSettings = {
+                                    val intent = Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null),
+                                    )
+                                    context.startActivity(intent)
+                                },
+                            )
                         }
                     }
-                    state.scanError?.let { error ->
-                        Text(
-                            stringResource(error.toStringResource()),
-                            color = MaterialTheme.colorScheme.error,
+                }
+
+                if (!state.isLoading && state.graphError == null && graph != null) {
+                    DishaSetuSectionCard {
+                        NodeSelector(
+                            nodeNames = graph.nodes.values
+                                .filter { it.id in ANCHOR_NODE_IDS }
+                                .sortedBy { it.id }
+                                .associate { it.id to it.name },
+                            selectedNodeId = state.selectedNodeId,
+                            expanded = nodeMenuExpanded,
+                            enabled = !state.isScanning,
+                            onExpandedChange = { nodeMenuExpanded = it },
+                            onSelect = viewModel::selectNode,
                         )
-                    }
-                    state.storageError?.let { error ->
-                        Text(
-                            stringResource(error.toStringResource()),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    state.message?.let { message ->
-                        Text(stringResource(message.toStringResource()))
-                    }
-                    state.estimate?.let { estimate ->
-                        EstimateSummary(estimate, graph.nodes)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { shareExport() },
-                            modifier = Modifier.weight(1f),
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stringResource(
+                                    R.string.wifi_survey_progress,
+                                    state.capturedScanCount,
+                                    state.surveyScanGoal,
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            LinearProgressIndicator(
+                                progress = {
+                                    if (state.surveyScanGoal > 0) {
+                                        state.capturedScanCount.toFloat() / state.surveyScanGoal.toFloat()
+                                    } else {
+                                        0f
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Button(
+                            onClick = viewModel::captureSurveyScan,
+                            enabled = hasPermissions && state.selectedNodeId != null && !state.isScanning,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = DishaSetuTokens.spacing.primaryButtonHeight),
+                            shape = RoundedCornerShape(DishaSetuTokens.radii.md),
                         ) {
-                            Text(stringResource(R.string.wifi_export))
+                            Icon(
+                                painter = painterResource(R.drawable.ic_wifi),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.wifi_capture_scan))
                         }
                         OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) },
-                            modifier = Modifier.weight(1f),
+                            onClick = viewModel::estimateCurrentPosition,
+                            enabled = hasPermissions && state.fingerprintCount > 0 && !state.isScanning,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                            shape = RoundedCornerShape(DishaSetuTokens.radii.md),
                         ) {
-                            Text(stringResource(R.string.wifi_import))
+                            Text(stringResource(R.string.wifi_try_estimate))
+                        }
+                        if (state.isScanning) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
+                                Text(
+                                    text = stringResource(R.string.wifi_scanning),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                        state.scanError?.let { error ->
+                            InlineNoticeBanner(
+                                text = stringResource(error.toStringResource()),
+                                tone = NoticeTone.ERROR,
+                            )
+                        }
+                        state.storageError?.let { error ->
+                            InlineNoticeBanner(
+                                text = stringResource(error.toStringResource()),
+                                tone = NoticeTone.ERROR,
+                            )
+                        }
+                        state.message?.let { message ->
+                            InlineNoticeBanner(
+                                text = stringResource(message.toStringResource()),
+                                tone = if (message == WifiSurveyMessage.SCAN_THROTTLED ||
+                                    message == WifiSurveyMessage.ESTIMATE_UNAVAILABLE
+                                ) {
+                                    NoticeTone.WARNING
+                                } else {
+                                    NoticeTone.SUCCESS
+                                },
+                            )
+                        }
+                        state.estimate?.let { estimate ->
+                            EstimateSummary(estimate, graph.nodes)
                         }
                     }
-                    Text(
-                        stringResource(R.string.wifi_import_merge_note),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+
+                    DishaSetuSectionCard {
+                        Text(
+                            text = stringResource(R.string.wifi_export),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { shareExport() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                                shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                            ) {
+                                Text(stringResource(R.string.wifi_export))
+                            }
+                            OutlinedButton(
+                                onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                                shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                            ) {
+                                Text(stringResource(R.string.wifi_import))
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.wifi_import_merge_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -306,17 +395,37 @@ private fun PermissionPanel(
     onOpenSettings: () -> Unit,
 ) {
     if (hasPermissions) {
-        Text(stringResource(R.string.wifi_permissions_granted))
+        InlineNoticeBanner(
+            text = stringResource(R.string.wifi_permissions_granted),
+            tone = NoticeTone.SUCCESS,
+        )
         return
     }
-    Text(stringResource(R.string.wifi_permission_rationale))
-    if (permissionDenied && !shouldShowRationale) {
-        OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.open_app_settings))
-        }
-    } else {
-        Button(onClick = onRequest, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.wifi_allow_permissions))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        InlineNoticeBanner(
+            text = stringResource(R.string.wifi_permission_rationale),
+            tone = NoticeTone.WARNING,
+        )
+        if (permissionDenied && !shouldShowRationale) {
+            OutlinedButton(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+            ) {
+                Text(stringResource(R.string.open_app_settings))
+            }
+        } else {
+            Button(
+                onClick = onRequest,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+            ) {
+                Text(stringResource(R.string.wifi_allow_permissions))
+            }
         }
     }
 }
@@ -331,17 +440,22 @@ private fun NodeSelector(
     onSelect: (String) -> Unit,
 ) {
     val selectedName = selectedNodeId?.let(nodeNames::get)
-    Column {
-        Text(stringResource(R.string.wifi_survey_node_label), style = MaterialTheme.typography.labelLarge)
-        OutlinedButton(
-            onClick = { onExpandedChange(!expanded) },
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                selectedName?.let { stringResource(R.string.wifi_node_option, it, selectedNodeId.orEmpty()) }
-                    ?: stringResource(R.string.wifi_choose_node),
-            )
+    Box {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.wifi_survey_node_label), style = MaterialTheme.typography.titleSmall)
+            OutlinedButton(
+                onClick = { onExpandedChange(!expanded) },
+                enabled = enabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+            ) {
+                Text(
+                    selectedName?.let { stringResource(R.string.wifi_node_option, it, selectedNodeId.orEmpty()) }
+                        ?: stringResource(R.string.wifi_choose_node),
+                )
+            }
         }
         DropdownMenu(
             expanded = expanded,
@@ -373,19 +487,34 @@ private fun EstimateSummary(
         val to = nodes[estimate.snap.edgeToNodeId]?.name ?: estimate.snap.edgeToNodeId
         stringResource(R.string.wifi_edge_location, from, to)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            stringResource(R.string.wifi_estimate_location, location, (estimate.confidence * 100).roundToInt()),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Text(
-            stringResource(R.string.wifi_estimate_coordinates, estimate.xMetres, estimate.yMetres),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            stringResource(R.string.wifi_estimate_snap_distance, estimate.snap.distanceMetres),
-            style = MaterialTheme.typography.bodySmall,
-        )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.wifi_estimate_location,
+                    location,
+                    (estimate.confidence * 100).roundToInt(),
+                ),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(R.string.wifi_estimate_coordinates, estimate.xMetres, estimate.yMetres),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.wifi_estimate_snap_distance, estimate.snap.distanceMetres),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

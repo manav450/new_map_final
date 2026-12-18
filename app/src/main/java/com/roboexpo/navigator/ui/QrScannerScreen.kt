@@ -26,16 +26,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -48,17 +55,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -71,6 +87,13 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.roboexpo.navigator.R
 import com.roboexpo.navigator.domain.positioning.QrPayloadParser
+import com.roboexpo.navigator.ui.components.CampusBackdropContainer
+import com.roboexpo.navigator.ui.components.DishaSetuSectionCard
+import com.roboexpo.navigator.ui.components.DishaSetuTopBar
+import com.roboexpo.navigator.ui.components.InlineNoticeBanner
+import com.roboexpo.navigator.ui.components.NoticeTone
+import com.roboexpo.navigator.ui.theme.DishaSetuBrand
+import com.roboexpo.navigator.ui.theme.DishaSetuTokens
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -203,44 +226,91 @@ private fun CameraPermissionScreen(
         else -> stringResource(R.string.camera_permission_rationale)
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(stringResource(R.string.camera_permission_title), style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(12.dp))
-        Text(permissionMessage, style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = {
-                if (permanentlyDenied) {
-                    val intent = Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts(PACKAGE_SCHEME, context.packageName, null),
-                    )
-                    context.startActivity(intent)
-                } else {
-                    onRequestPermission()
-                }
+    CampusBackdropContainer {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                DishaSetuTopBar(
+                    title = stringResource(R.string.scanner_title),
+                    onBack = onBack,
+                )
             },
-            modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp),
-        ) {
-            Text(
-                if (permanentlyDenied) {
-                    stringResource(R.string.open_app_settings)
-                } else {
-                    stringResource(R.string.allow_camera)
-                },
-            )
-        }
-        OutlinedButton(
-            onClick = onPickManually,
-            modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp),
-        ) {
-            Text(stringResource(R.string.pick_manually_instead))
-        }
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.End)) {
-            Text(stringResource(R.string.navigate_back))
+        ) { contentPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .padding(DishaSetuTokens.spacing.xl),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                DishaSetuSectionCard {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_qr_code_scanner),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.camera_permission_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    if (permissionDenied) {
+                        InlineNoticeBanner(
+                            text = permissionMessage,
+                            tone = NoticeTone.WARNING,
+                        )
+                    } else {
+                        Text(
+                            text = permissionMessage,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (permanentlyDenied) {
+                                val intent = Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts(PACKAGE_SCHEME, context.packageName, null),
+                                )
+                                context.startActivity(intent)
+                            } else {
+                                onRequestPermission()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = DishaSetuTokens.spacing.primaryButtonHeight),
+                        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    ) {
+                        Text(
+                            if (permanentlyDenied) {
+                                stringResource(R.string.open_app_settings)
+                            } else {
+                                stringResource(R.string.allow_camera)
+                            },
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onPickManually,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = DishaSetuTokens.spacing.primaryButtonHeight),
+                        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    ) {
+                        Text(stringResource(R.string.pick_manually_instead))
+                    }
+                }
+            }
         }
     }
 }
@@ -253,19 +323,44 @@ private fun ScannerMessageScreen(
     onPrimaryAction: () -> Unit,
     onBack: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(12.dp))
-        Text(message, style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onPrimaryAction, modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp)) {
-            Text(primaryAction)
-        }
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.End)) {
-            Text(stringResource(R.string.navigate_back))
+    CampusBackdropContainer {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                DishaSetuTopBar(
+                    title = stringResource(R.string.scanner_title),
+                    onBack = onBack,
+                )
+            },
+        ) { contentPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .padding(DishaSetuTokens.spacing.xl),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                DishaSetuSectionCard {
+                    InlineNoticeBanner(
+                        text = title,
+                        tone = NoticeTone.WARNING,
+                    )
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = onPrimaryAction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = DishaSetuTokens.spacing.primaryButtonHeight),
+                        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    ) {
+                        Text(primaryAction)
+                    }
+                }
+            }
         }
     }
 }
@@ -303,64 +398,133 @@ private fun ScannerCameraContent(
                 .fillMaxSize()
                 .semantics { contentDescription = scannerLabel },
         )
-        Column(
+        Surface(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = OVERLAY_ALPHA))
                 .statusBarsPadding()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            shape = RoundedCornerShape(DishaSetuTokens.radii.lg),
+            color = SCANNER_OVERLAY_SURFACE,
         ) {
-            TextButton(
-                onClick = onBack,
-                modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(stringResource(R.string.navigate_back), color = Color.White)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(DishaSetuTokens.spacing.minTouchTarget),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_back),
+                            contentDescription = stringResource(R.string.navigate_back),
+                            tint = Color.White,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.scanner_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.scanner_instruction),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
             }
-            Text(stringResource(R.string.scanner_instruction), color = Color.White)
         }
-        Column(
+        Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = OVERLAY_ALPHA))
                 .navigationBarsPadding()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            shape = RoundedCornerShape(DishaSetuTokens.radii.lg),
+            color = SCANNER_OVERLAY_SURFACE,
         ) {
-            when {
-                cameraErrorResource != 0 -> {
-                    Text(stringResource(cameraErrorResource), color = Color.White)
-                    Button(onClick = onRetryCamera) {
-                        Text(stringResource(R.string.retry_camera))
-                    }
-                }
-                scanErrorResource != 0 -> {
-                    Text(stringResource(scanErrorResource), color = Color.White)
-                    Button(onClick = onRetryScan) {
-                        Text(stringResource(R.string.scan_again))
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (camera?.cameraInfo?.hasFlashUnit() == true) {
-                    OutlinedButton(onClick = onToggleTorch) {
+                when {
+                    cameraErrorResource != 0 -> {
                         Text(
-                            stringResource(
-                                if (torchEnabled) R.string.torch_turn_off else R.string.torch_turn_on,
-                            ),
+                            text = stringResource(cameraErrorResource),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = Color.White,
+                            textAlign = TextAlign.Center,
                         )
+                        Button(
+                            onClick = onRetryCamera,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                            shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                        ) {
+                            Text(stringResource(R.string.retry_camera))
+                        }
+                    }
+                    scanErrorResource != 0 -> {
+                        Text(
+                            text = stringResource(scanErrorResource),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DishaSetuBrand.LaunchGoldAccent,
+                            textAlign = TextAlign.Center,
+                        )
+                        Button(
+                            onClick = onRetryScan,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                            shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                        ) {
+                            Text(stringResource(R.string.scan_again))
+                        }
                     }
                 }
-                Button(onClick = onPickManually) {
-                    Text(manualLabel)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (camera?.cameraInfo?.hasFlashUnit() == true) {
+                        OutlinedButton(
+                            onClick = onToggleTorch,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                            shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_flashlight),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    if (torchEnabled) R.string.torch_turn_off else R.string.torch_turn_on,
+                                ),
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = onPickManually,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    ) {
+                        Text(manualLabel)
+                    }
                 }
             }
         }
@@ -375,12 +539,27 @@ private fun ScanFrameOverlay(modifier: Modifier = Modifier) {
             x = (size.width - frameSize) / CENTERING_DIVISOR,
             y = (size.height - frameSize) / CENTERING_DIVISOR,
         )
+        val cornerRadius = SCAN_FRAME_CORNER_DP.dp.toPx()
+        val cutout = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    left = frameTopLeft.x,
+                    top = frameTopLeft.y,
+                    right = frameTopLeft.x + frameSize,
+                    bottom = frameTopLeft.y + frameSize,
+                    cornerRadius = CornerRadius(cornerRadius, cornerRadius),
+                ),
+            )
+        }
+        clipPath(cutout, clipOp = ClipOp.Difference) {
+            drawRect(Color.Black.copy(alpha = SCRIM_ALPHA))
+        }
         drawRoundRect(
-            color = Color.White,
+            color = Color.White.copy(alpha = 0.85f),
             topLeft = frameTopLeft,
             size = Size(frameSize, frameSize),
-            cornerRadius = CornerRadius(SCAN_FRAME_CORNER_DP.dp.toPx()),
-            style = Stroke(width = SCAN_FRAME_STROKE_DP.dp.toPx()),
+            cornerRadius = CornerRadius(cornerRadius),
+            style = Stroke(width = SCAN_FRAME_STROKE_DP.dp.toPx(), cap = StrokeCap.Round),
         )
     }
 }
@@ -516,8 +695,8 @@ private fun Context.findActivity(): android.app.Activity? {
 
 private const val TAG = "QrScannerScreen"
 private const val PACKAGE_SCHEME = "package"
-private const val MIN_TOUCH_TARGET_DP = 56
-private const val OVERLAY_ALPHA = 0.65f
+private val SCANNER_OVERLAY_SURFACE = Color(0xCC0A192F)
+private const val SCRIM_ALPHA = 0.52f
 private const val SCAN_FRAME_SIZE_RATIO = 0.68f
 private const val CENTERING_DIVISOR = 2f
 private const val SCAN_FRAME_CORNER_DP = 24

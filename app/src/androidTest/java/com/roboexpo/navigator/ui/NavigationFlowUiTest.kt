@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -31,6 +32,21 @@ class NavigationFlowUiTest {
         targetContext
             .getSharedPreferences(SharedPreferencesSettingsRepository.PREFS_NAME, Context.MODE_PRIVATE)
             .edit(commit = true) { clear() }
+    }
+
+    @Test
+    fun launchScreenTransitionsToDishaSetuHome() {
+        val context = composeRule.activity
+        val appName = context.getString(R.string.app_name)
+        val tagline = context.getString(R.string.brand_tagline)
+        val chooseManually = context.getString(R.string.choose_manually)
+
+        composeRule.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            composeRule.onAllNodesWithText(chooseManually).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText(appName).assertIsDisplayed()
+        composeRule.onNodeWithText(tagline).assertIsDisplayed()
     }
 
     @Test
@@ -78,6 +94,30 @@ class NavigationFlowUiTest {
 
         val showDebugNodes = context.getString(R.string.show_debug_nodes)
         assertTrue(composeRule.onAllNodesWithText(showDebugNodes).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun developerDiagnosticsAreInsideSettingsRatherThanVisitorHome() {
+        val context = composeRule.activity
+        val chooseManually = context.getString(R.string.choose_manually)
+        val settingsTitle = context.getString(R.string.settings_title)
+        val mapDataStatus = context.getString(R.string.home_graph_action)
+        val graphReady = context.getString(R.string.graph_ready)
+
+        composeRule.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            composeRule.onAllNodesWithText(chooseManually).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertTrue(composeRule.onAllNodesWithText(mapDataStatus).fetchSemanticsNodes().isEmpty())
+
+        composeRule.onNodeWithContentDescription(settingsTitle).performClick()
+        composeRule.onNodeWithText(settingsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(mapDataStatus).performScrollTo().performClick()
+
+        composeRule.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
+            composeRule.onAllNodesWithText(graphReady).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(graphReady).assertIsDisplayed()
     }
 
     private companion object {

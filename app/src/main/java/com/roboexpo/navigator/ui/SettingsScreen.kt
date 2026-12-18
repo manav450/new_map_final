@@ -1,5 +1,6 @@
 package com.roboexpo.navigator.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,26 +9,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,6 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,12 +54,18 @@ import com.roboexpo.navigator.R
 import com.roboexpo.navigator.data.settings.PositioningMode
 import com.roboexpo.navigator.data.settings.SharedPreferencesSettingsRepository
 import com.roboexpo.navigator.domain.positioning.PdrEngine
+import com.roboexpo.navigator.ui.components.CampusBackdropContainer
+import com.roboexpo.navigator.ui.components.DishaSetuSectionCard
+import com.roboexpo.navigator.ui.components.DishaSetuTopBar
+import com.roboexpo.navigator.ui.components.InlineNoticeBanner
+import com.roboexpo.navigator.ui.components.NoticeTone
+import com.roboexpo.navigator.ui.theme.DishaSetuTokens
 
-/** Accessible user preferences screen for voice, units, map debug overlay, positioning mode, and step length. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Accessible user preferences screen for voice, units, positioning mode, step length, and diagnostics. */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenDataStatus: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -61,160 +73,195 @@ fun SettingsScreen(
         mutableFloatStateOf(settings.stepLengthMetres)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = {
-                    TextButton(
-                        onClick = onBack,
-                        modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp),
-                    ) {
-                        Text(stringResource(R.string.settings_back))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (settings.recoveredInvalidPreferences) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+    CampusBackdropContainer {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                DishaSetuTopBar(
+                    title = stringResource(R.string.settings_title),
+                    subtitle = stringResource(R.string.settings_subtitle),
+                    onBack = onBack,
+                    backContentDescription = stringResource(R.string.settings_back),
+                )
+            },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        horizontal = DishaSetuTokens.spacing.xl,
+                        vertical = DishaSetuTokens.spacing.lg,
                     ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(DishaSetuTokens.spacing.lg),
+            ) {
+                if (settings.recoveredInvalidPreferences) {
+                    Card(
+                        shape = RoundedCornerShape(DishaSetuTokens.radii.lg),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = stringResource(R.string.settings_recovered_notice),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        TextButton(
-                            onClick = viewModel::dismissRecoveryNotice,
-                            modifier = Modifier.align(Alignment.End),
+                        Column(
+                            modifier = Modifier.padding(DishaSetuTokens.spacing.lg),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(stringResource(R.string.settings_dismiss))
+                            Text(
+                                text = stringResource(R.string.settings_recovered_notice),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            TextButton(
+                                onClick = viewModel::dismissRecoveryNotice,
+                                modifier = Modifier.align(Alignment.End),
+                            ) {
+                                Text(stringResource(R.string.settings_dismiss))
+                            }
                         }
                     }
                 }
-            }
 
-            SettingSwitchRow(
-                title = stringResource(R.string.settings_voice),
-                summary = stringResource(R.string.settings_voice_summary),
-                checked = settings.voiceEnabled,
-                onCheckedChange = viewModel::setVoiceEnabled,
-            )
-
-            SettingSwitchRow(
-                title = stringResource(R.string.settings_units),
-                summary = stringResource(
-                    if (settings.useMetricUnits) {
-                        R.string.settings_units_summary_metric
-                    } else {
-                        R.string.settings_units_summary_imperial
-                    },
-                ),
-                checked = settings.useMetricUnits,
-                onCheckedChange = viewModel::setUseMetricUnits,
-            )
-
-            SettingSwitchRow(
-                title = stringResource(R.string.settings_debug_nodes),
-                summary = stringResource(R.string.settings_debug_nodes_summary),
-                checked = settings.showDebugNodes,
-                onCheckedChange = viewModel::setShowDebugNodes,
-            )
-
-            HorizontalDivider()
-
-            Text(
-                text = stringResource(R.string.settings_mode),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PositioningMode.entries.forEach { mode ->
-                    PositioningModeOption(
-                        mode = mode,
-                        selected = settings.positioningMode == mode,
-                        onSelect = { viewModel.setPositioningMode(mode) },
+                DishaSetuSectionCard {
+                    Text(
+                        text = stringResource(R.string.settings_section_visitor),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_voice),
+                        summary = stringResource(R.string.settings_voice_summary),
+                        checked = settings.voiceEnabled,
+                        iconRes = R.drawable.ic_volume_up,
+                        onCheckedChange = viewModel::setVoiceEnabled,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_units),
+                        summary = stringResource(
+                            if (settings.useMetricUnits) {
+                                R.string.settings_units_summary_metric
+                            } else {
+                                R.string.settings_units_summary_imperial
+                            },
+                        ),
+                        checked = settings.useMetricUnits,
+                        onCheckedChange = viewModel::setUseMetricUnits,
                     )
                 }
-            }
 
-            HorizontalDivider()
+                DishaSetuSectionCard {
+                    Text(
+                        text = stringResource(R.string.settings_mode),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(DishaSetuTokens.spacing.sm),
+                    ) {
+                        PositioningMode.entries.forEach { mode ->
+                            PositioningModeOption(
+                                mode = mode,
+                                selected = settings.positioningMode == mode,
+                                onSelect = { viewModel.setPositioningMode(mode) },
+                            )
+                        }
+                    }
+                }
 
-            val stepLabel = stringResource(R.string.settings_step_length, sliderStepLength)
-            Text(
-                text = stepLabel,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = stringResource(
-                    R.string.settings_step_length_range,
-                    PdrEngine.MIN_STEP_LENGTH_METRES,
-                    PdrEngine.MAX_STEP_LENGTH_METRES,
-                    PdrEngine.DEFAULT_STEP_LENGTH_METRES,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Slider(
-                value = sliderStepLength,
-                onValueChange = { raw ->
-                    sliderStepLength = SharedPreferencesSettingsRepository.clampStepLength(raw)
-                },
-                onValueChangeFinished = {
-                    val clamped = SharedPreferencesSettingsRepository.clampStepLength(sliderStepLength)
-                    sliderStepLength = clamped
-                    viewModel.setStepLengthMetres(clamped)
-                },
-                valueRange = PdrEngine.MIN_STEP_LENGTH_METRES.toFloat()..PdrEngine.MAX_STEP_LENGTH_METRES.toFloat(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        contentDescription = stepLabel
-                        stateDescription = stepLabel
-                    },
-            )
-            OutlinedButton(
-                onClick = {
-                    viewModel.resetStepLengthToDefault()
-                    sliderStepLength = PdrEngine.DEFAULT_STEP_LENGTH_METRES.toFloat()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MIN_TOUCH_TARGET_DP.dp),
-            ) {
-                Text(stringResource(R.string.settings_step_length_reset))
-            }
+                DishaSetuSectionCard {
+                    val stepLabel = stringResource(R.string.settings_step_length, sliderStepLength)
+                    Text(
+                        text = stepLabel,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.settings_step_length_range,
+                            PdrEngine.MIN_STEP_LENGTH_METRES,
+                            PdrEngine.MAX_STEP_LENGTH_METRES,
+                            PdrEngine.DEFAULT_STEP_LENGTH_METRES,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val minStep = PdrEngine.MIN_STEP_LENGTH_METRES.toFloat()
+                    val maxStep = PdrEngine.MAX_STEP_LENGTH_METRES.toFloat()
+                    Slider(
+                        value = sliderStepLength,
+                        onValueChange = { raw ->
+                            sliderStepLength = SharedPreferencesSettingsRepository.clampStepLength(raw)
+                        },
+                        onValueChangeFinished = {
+                            val clamped = SharedPreferencesSettingsRepository.clampStepLength(sliderStepLength)
+                            sliderStepLength = clamped
+                            viewModel.setStepLengthMetres(clamped)
+                        },
+                        valueRange = minStep..maxStep,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                contentDescription = stepLabel
+                                stateDescription = stepLabel
+                            },
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.resetStepLengthToDefault()
+                            sliderStepLength = PdrEngine.DEFAULT_STEP_LENGTH_METRES.toFloat()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    ) {
+                        Text(stringResource(R.string.settings_step_length_reset))
+                    }
+                }
 
-            Button(
-                onClick = onBack,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MIN_TOUCH_TARGET_DP.dp),
-            ) {
-                Text(stringResource(R.string.settings_back))
+                DishaSetuSectionCard(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_section_diagnostics),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    InlineNoticeBanner(
+                        text = stringResource(R.string.settings_diagnostics_note),
+                        tone = NoticeTone.INFO,
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_debug_nodes),
+                        summary = stringResource(R.string.settings_debug_nodes_summary),
+                        checked = settings.showDebugNodes,
+                        onCheckedChange = viewModel::setShowDebugNodes,
+                    )
+                    OutlinedButton(
+                        onClick = onOpenDataStatus,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = DishaSetuTokens.spacing.minTouchTarget),
+                        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                    ) {
+                        Text(stringResource(R.string.home_graph_action))
+                    }
+                }
+
+                Button(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = DishaSetuTokens.spacing.primaryButtonHeight),
+                    shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+                ) {
+                    Text(stringResource(R.string.settings_back))
+                }
             }
         }
     }
@@ -226,11 +273,13 @@ private fun SettingSwitchRow(
     summary: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    iconRes: Int? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+            .clip(RoundedCornerShape(DishaSetuTokens.radii.sm))
+            .heightIn(min = MIN_SETTING_ROW_HEIGHT_DP.dp)
             .toggleable(
                 value = checked,
                 role = Role.Switch,
@@ -240,6 +289,16 @@ private fun SettingSwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .size(22.dp),
+            )
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -248,7 +307,7 @@ private fun SettingSwitchRow(
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(
-                summary,
+                text = summary,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -266,31 +325,51 @@ private fun PositioningModeOption(
     selected: Boolean,
     onSelect: () -> Unit,
 ) {
-    Row(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+            .clip(RoundedCornerShape(DishaSetuTokens.radii.md))
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,
                 onClick = onSelect,
-            )
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.Top,
+            ),
+        shape = RoundedCornerShape(DishaSetuTokens.radii.md),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
     ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(mode.title(), style = MaterialTheme.typography.titleSmall)
-            Text(
-                mode.description(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = MIN_SETTING_ROW_HEIGHT_DP.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            RadioButton(
+                selected = selected,
+                onClick = null,
+                modifier = Modifier.padding(top = 2.dp),
             )
+            Spacer(Modifier.width(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(mode.title(), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = mode.description(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -315,4 +394,4 @@ private fun PositioningMode.description(): String = stringResource(
     },
 )
 
-private const val MIN_TOUCH_TARGET_DP = 56
+private const val MIN_SETTING_ROW_HEIGHT_DP = 56
