@@ -1,10 +1,10 @@
 package com.roboexpo.navigator.di
 
 import com.roboexpo.navigator.domain.positioning.FusionEngine
-import com.roboexpo.navigator.domain.positioning.WifiFingerprintPositioner
 import com.roboexpo.navigator.domain.positioning.MotionSensorProvider
 import com.roboexpo.navigator.domain.positioning.PositionEstimator
 import com.roboexpo.navigator.domain.positioning.PositioningEngine
+import com.roboexpo.navigator.domain.positioning.WifiFingerprintPositioner
 import com.roboexpo.navigator.domain.positioning.WifiScanProvider
 import com.roboexpo.navigator.positioning.AndroidMotionSensorProvider
 import com.roboexpo.navigator.positioning.AndroidWifiScanProvider

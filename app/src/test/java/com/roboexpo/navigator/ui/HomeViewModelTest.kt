@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -82,7 +83,7 @@ class HomeViewModelTest {
         val fingerprintStore = FakeWifiFingerprintStore(
             listOf(
                 NodeWifiFingerprint(
-                    nodeId = "B",
+                    nodeId = "J01",
                     accessPoints = listOf(
                         WifiAccessPointFingerprint("AA:BB:CC:DD:EE:01", "Expo", -50.0, 3),
                         WifiAccessPointFingerprint("AA:BB:CC:DD:EE:02", "Expo", -60.0, 3),
@@ -102,6 +103,8 @@ class HomeViewModelTest {
         awaitUntil { viewModel.state.value.graph != null }
 
         viewModel.selectStart("A", source = PositionSource.QR)
+        viewModel.selectDestination("C")
+        awaitUntil { viewModel.state.value.route != null }
         viewModel.startMotionTracking()
         advanceUntilIdle()
         assertFalse(motionProvider.observed)
@@ -112,18 +115,68 @@ class HomeViewModelTest {
                 WifiScanReading("AA:BB:CC:DD:EE:02", "Expo", -60),
                 WifiScanReading("AA:BB:CC:DD:EE:03", "Expo", -65),
             ),
-            isFresh = false,
+            isFresh = true,
         )
         viewModel.checkWifiPosition()
         awaitUntil { viewModel.state.value.wifiCorrectionStatus != null }
-        assertEquals(WifiCorrectionStatus.ScanThrottled, viewModel.state.value.wifiCorrectionStatus)
-        assertEquals(PositionSource.QR, viewModel.state.value.positionEstimate?.source)
-
-        scanProvider.nextBatch = scanProvider.nextBatch.copy(isFresh = true)
-        viewModel.checkWifiPosition()
-        awaitUntil { viewModel.state.value.wifiCorrectionStatus is WifiCorrectionStatus.Applied }
-        assertTrue(viewModel.state.value.wifiCorrectionStatus is WifiCorrectionStatus.Applied)
+        assertTrue(
+            "Wi-Fi status was ${viewModel.state.value.wifiCorrectionStatus}",
+            viewModel.state.value.wifiCorrectionStatus is WifiCorrectionStatus.Applied,
+        )
         assertEquals(PositionSource.FUSED, viewModel.state.value.positionEstimate?.source)
+    }
+
+    @Test
+    fun liveWifiModeScansAndCorrectsAutomaticallyWhileMapIsOpen() = runTest {
+        val scanProvider = FakeWifiScanProvider().apply {
+            nextBatch = WifiScanBatch(
+                accessPoints = listOf(
+                    WifiScanReading("AA:BB:CC:DD:EE:01", "Expo", -50),
+                    WifiScanReading("AA:BB:CC:DD:EE:02", "Expo", -60),
+                    WifiScanReading("AA:BB:CC:DD:EE:03", "Expo", -65),
+                ),
+                isFresh = true,
+            )
+        }
+        val fingerprints = FakeWifiFingerprintStore(
+            listOf(
+                NodeWifiFingerprint(
+                    nodeId = "J01",
+                    accessPoints = listOf(
+                        WifiAccessPointFingerprint("AA:BB:CC:DD:EE:01", "Expo", -50.0, 3),
+                        WifiAccessPointFingerprint("AA:BB:CC:DD:EE:02", "Expo", -60.0, 3),
+                        WifiAccessPointFingerprint("AA:BB:CC:DD:EE:03", "Expo", -65.0, 3),
+                    ),
+                ),
+            ),
+        )
+        val settingsRepo = SharedPreferencesSettingsRepository.createForTesting(InMemorySharedPreferences())
+        settingsRepo.setPositioningMode(PositioningMode.LIVE_WIFI)
+        val viewModel = createViewModel(
+            settingsRepo = settingsRepo,
+            scanProvider = scanProvider,
+            fingerprintStore = fingerprints,
+        )
+        awaitUntil { viewModel.state.value.graph != null }
+        viewModel.selectStart("A", source = PositionSource.QR)
+        viewModel.selectDestination("C")
+        awaitUntil { viewModel.state.value.route != null }
+
+        viewModel.startMotionTracking()
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (
+            viewModel.state.value.wifiCorrectionStatus !is WifiCorrectionStatus.Applied &&
+            System.currentTimeMillis() < deadline
+        ) {
+            runCurrent()
+            Thread.sleep(10L)
+        }
+        runCurrent()
+        assertTrue(viewModel.state.value.wifiCorrectionStatus is WifiCorrectionStatus.Applied)
+
+        assertEquals(1, scanProvider.scanCount)
+        assertEquals("J01", viewModel.state.value.positionEstimate?.snap?.nodeId)
+        viewModel.stopMotionTracking()
     }
 
     @Test
@@ -170,9 +223,10 @@ class HomeViewModelTest {
         val graph = VenueGraph.create(
             nodes = listOf(
                 VenueNode("A", NodeType.ENTRANCE, "Main Entrance", 0.0, 0.0, "NAV:A"),
-                VenueNode("B", NodeType.ROOM, "Stall-01", 5.0, 0.0, "NAV:B"),
+                VenueNode("J01", NodeType.JUNCTION, "Junction 01", 5.0, 0.0, "NAV:J01"),
+                VenueNode("C", NodeType.ROOM, "Stall-01", 10.0, 0.0, "NAV:C"),
             ),
-            edgeDefinitions = listOf(EdgeDefinition("A", "B")),
+            edgeDefinitions = listOf(EdgeDefinition("A", "J01"), EdgeDefinition("J01", "C")),
         )
         return HomeViewModel(
             graphRepository = GraphRepository.fromLoader { graph },
@@ -206,8 +260,12 @@ private class FakeMotionSensorProvider : MotionSensorProvider {
 
 private class FakeWifiScanProvider : WifiScanProvider {
     var nextBatch: WifiScanBatch = WifiScanBatch(emptyList(), isFresh = true)
+    var scanCount = 0
 
-    override suspend fun scan(): WifiScanBatch = nextBatch
+    override suspend fun scan(): WifiScanBatch {
+        scanCount += 1
+        return nextBatch
+    }
 }
 
 private class FakeWifiFingerprintStore(

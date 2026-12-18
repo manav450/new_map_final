@@ -3,7 +3,6 @@ package com.roboexpo.navigator.domain.route
 import com.roboexpo.navigator.data.model.NodeType
 import com.roboexpo.navigator.data.model.VenueGraph
 import com.roboexpo.navigator.domain.pathfinding.PathResult
-import com.roboexpo.navigator.domain.pathfinding.RoutingConstants
 import com.roboexpo.navigator.domain.pathfinding.UnknownNodeException
 import javax.inject.Inject
 import kotlin.math.abs
@@ -21,7 +20,9 @@ class RouteBuilder @Inject constructor() {
             val destination = graph.nodes.getValue(path.nodeIds.single())
             return RouteGuidance(
                 simplifiedPath = path.nodeIds,
-                steps = listOf(RouteStep(0.0, Maneuver.ARRIVE, destination.name, "You have arrived at ${destination.name}.")),
+                steps = listOf(
+                    RouteStep(0.0, Maneuver.ARRIVE, destination.name, "You have arrived at ${destination.name}."),
+                ),
             )
         }
 

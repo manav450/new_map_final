@@ -15,9 +15,9 @@ import com.roboexpo.navigator.domain.positioning.WifiScanException
 import com.roboexpo.navigator.domain.positioning.WifiScanProvider
 import com.roboexpo.navigator.domain.positioning.WifiScanReading
 import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
 
 /** Performs foreground Wi-Fi scans and distinguishes fresh results from Android's throttled cache. */
 class AndroidWifiScanProvider @Inject constructor(

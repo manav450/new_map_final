@@ -48,11 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.roboexpo.navigator.R
 import com.roboexpo.navigator.domain.positioning.WifiFingerprintStorageException
 import com.roboexpo.navigator.domain.positioning.WifiPositionEstimate
@@ -60,10 +60,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
-import java.io.File
 import kotlin.math.roundToInt
 
 /** Hidden developer tool for collecting, transferring, and testing venue Wi-Fi surveys. */
@@ -152,7 +152,8 @@ fun WifiSurveyScreen(
     }
     val hasPermissions = remember(permissionsChanged) {
         requestedPermissions.all { permission ->
-            ContextCompat.checkSelfPermission(context, permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(context, permission) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
         }
     }
     DisposableEffect(lifecycleOwner) {

@@ -2,6 +2,7 @@ package com.roboexpo.navigator.ui.map
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -146,6 +147,14 @@ fun RouteMapScreen(
             viewModel.checkWifiPosition()
         }
     }
+    LaunchedEffect(state.settings.positioningMode) {
+        if (state.settings.positioningMode.allowsAutomaticWifiUpdates) {
+            val missingPermission = wifiPermissions.any { permission ->
+                ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missingPermission) wifiPermissionLauncher.launch(wifiPermissions)
+        }
+    }
 
     val backgroundState by floorplanState()
     val graph = state.graph
@@ -194,11 +203,12 @@ fun RouteMapScreen(
             graph = graph,
             route = route,
             guidance = guidance,
-            floorplan = (backgroundState as FloorplanState.Ready).image,
+            floorplan = (backgroundState as FloorplanState.Ready).let { images ->
+                if (state.settings.showDebugNodes) images.images.original else images.images.visitor
+            },
             arrived = arrived,
             voiceStatus = voiceStatus,
             wifiPermissionDenied = wifiPermissionDenied,
-            onToggleDebugNodes = { viewModel.setShowDebugNodes(!state.settings.showDebugNodes) },
             onCheckWifi = {
                 val hasPermissions = wifiPermissions.all { permission ->
                     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -239,18 +249,67 @@ private fun floorplanState(): State<FloorplanState> {
     val context = LocalContext.current
     return produceState<FloorplanState>(initialValue = FloorplanState.Loading) {
         value = try {
-            val image = withContext(Dispatchers.IO) {
-                context.assets.open(FLOORPLAN_ASSET).use { input ->
-                    BitmapFactory.decodeStream(input)?.asImageBitmap()
+            val images = withContext(Dispatchers.IO) {
+                val bitmap = context.assets.open(FLOORPLAN_ASSET).use { input ->
+                    BitmapFactory.decodeStream(input)
                         ?: throw IOException("The bundled floorplan image could not be decoded.")
                 }
+                FloorplanImages(
+                    original = bitmap.asImageBitmap(),
+                    visitor = removeBlueDeveloperGraph(bitmap).asImageBitmap(),
+                )
             }
-            FloorplanState.Ready(image)
+            FloorplanState.Ready(images)
         } catch (error: IOException) {
             FloorplanState.Failed(error.message ?: context.getString(R.string.map_floorplan_unavailable))
         }
     }
 }
+
+/** Hides the developer graph and applies a restrained display palette without changing geometry. */
+private fun removeBlueDeveloperGraph(source: Bitmap): Bitmap {
+    val pixels = IntArray(source.width * source.height)
+    source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+    pixels.indices.forEach { index ->
+        val color = pixels[index]
+        val red = (color shr RED_CHANNEL_SHIFT) and COLOR_CHANNEL_MASK
+        val green = (color shr GREEN_CHANNEL_SHIFT) and COLOR_CHANNEL_MASK
+        val blue = color and COLOR_CHANNEL_MASK
+        pixels[index] = when {
+            isDeveloperGraphBlue(red, green, blue) -> OPAQUE_WHITE
+            isMutedRoomInk(red, green, blue) -> MUTED_ROOM_INK
+            isMagentaWall(red, green, blue) -> MUTED_WALL_PLUM
+            isRedWall(red, green, blue) -> MUTED_WALL_CORAL
+            isOrangeWall(red, green, blue) -> MUTED_WALL_AMBER
+            isGreenPlanDetail(red, green, blue) -> MUTED_PLAN_SAGE
+            else -> color
+        }
+    }
+    return source.copy(Bitmap.Config.ARGB_8888, true).apply {
+        setPixels(pixels, 0, width, 0, 0, width, height)
+    }
+}
+
+private fun isDeveloperGraphBlue(red: Int, green: Int, blue: Int): Boolean =
+    blue > DEVELOPER_BLUE_MINIMUM && blue > red + DEVELOPER_BLUE_COLOR_MARGIN &&
+        green > red + DEVELOPER_BLUE_COLOR_MARGIN && blue > green + DEVELOPER_BLUE_COLOR_MARGIN
+
+private fun isMutedRoomInk(red: Int, green: Int, blue: Int): Boolean =
+    red < ROOM_INK_MAXIMUM && green < ROOM_INK_MAXIMUM && blue < ROOM_INK_MAXIMUM
+
+private fun isMagentaWall(red: Int, green: Int, blue: Int): Boolean =
+    red > WALL_COLOR_MINIMUM && blue > WALL_COLOR_MINIMUM &&
+        green * MAGENTA_SUPPRESSION_FACTOR < red && green * MAGENTA_SUPPRESSION_FACTOR < blue
+
+private fun isRedWall(red: Int, green: Int, blue: Int): Boolean =
+    red > WALL_COLOR_MINIMUM && red > green * PRIMARY_WALL_DOMINANCE && red > blue * PRIMARY_WALL_DOMINANCE
+
+private fun isOrangeWall(red: Int, green: Int, blue: Int): Boolean =
+    red > ORANGE_RED_MINIMUM && green > ORANGE_GREEN_MINIMUM && red > green + ORANGE_COLOR_MARGIN &&
+        green > blue + ORANGE_COLOR_MARGIN
+
+private fun isGreenPlanDetail(red: Int, green: Int, blue: Int): Boolean =
+    green > GREEN_DETAIL_MINIMUM && green > red + GREEN_COLOR_MARGIN && green > blue + GREEN_COLOR_MARGIN
 
 @Composable
 private fun RouteMapContent(
@@ -262,7 +321,6 @@ private fun RouteMapContent(
     arrived: Boolean,
     voiceStatus: VoiceGuidanceStatus,
     wifiPermissionDenied: Boolean,
-    onToggleDebugNodes: () -> Unit,
     onCheckWifi: () -> Unit,
     onBack: () -> Unit,
     onChangeDestination: () -> Unit,
@@ -370,15 +428,6 @@ private fun RouteMapContent(
                 Text(stringResource(R.string.navigate_back), color = Color.White)
             }
             TextButton(
-                onClick = onToggleDebugNodes,
-                modifier = Modifier.heightIn(min = MIN_OVERLAY_TOUCH_TARGET_DP.dp),
-            ) {
-                Text(
-                    stringResource(if (showDebugNodes) R.string.hide_debug_nodes else R.string.show_debug_nodes),
-                    color = Color.White,
-                )
-            }
-            TextButton(
                 onClick = {
                     zoom = DEFAULT_MAP_ZOOM
                     pan = Offset.Zero
@@ -447,9 +496,10 @@ private fun FloorplanCanvas(
     showDebugNodes: Boolean,
     onTransform: (Offset, Offset, Float, Size) -> Unit,
 ) {
-    val positionColor = MaterialTheme.colorScheme.primary
-    val routeColor = MaterialTheme.colorScheme.tertiary
-    val destinationColor = MaterialTheme.colorScheme.error
+    // Keep navigation markers distinct from room labels and colored walls on the plan.
+    val positionColor = Color(0xFF00796B)
+    val routeColor = Color(0xFF1769AA)
+    val destinationColor = Color(0xFFD1495B)
     val mapDescription = stringResource(R.string.map_canvas_description)
     Canvas(
         modifier = Modifier
@@ -461,6 +511,7 @@ private fun FloorplanCanvas(
                 }
             },
     ) {
+        drawRect(Color(0xFFF4F7FA))
         val imageWidth = floorplan.width.toFloat()
         val imageHeight = floorplan.height.toFloat()
         val baseScale = min(size.width / imageWidth, size.height / imageHeight)
@@ -695,6 +746,13 @@ private fun RouteInstructionSheet(
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
+            if (positioningMode.allowsAutomaticWifiUpdates) {
+                Text(
+                    stringResource(R.string.map_live_wifi_active),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (expanded) {
                 Column(
                     modifier = Modifier
@@ -880,9 +938,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDestinationPin(
 
 private sealed interface FloorplanState {
     data object Loading : FloorplanState
-    data class Ready(val image: ImageBitmap) : FloorplanState
+    data class Ready(val images: FloorplanImages) : FloorplanState
     data class Failed(val message: String) : FloorplanState
 }
+
+private data class FloorplanImages(val original: ImageBitmap, val visitor: ImageBitmap)
 
 @Composable
 private fun MapLoadingScreen() {
@@ -938,6 +998,26 @@ private const val MAX_PULSE_ALPHA = 0.45f
 private const val PULSE_ALPHA_DELTA = 0.35f
 private const val DEBUG_NODE_ALPHA = 0.4f
 private const val DEBUG_NODE_RADIUS_DP = 3f
+private const val DEVELOPER_BLUE_MINIMUM = 120
+private const val DEVELOPER_BLUE_COLOR_MARGIN = 4
+private const val ROOM_INK_MAXIMUM = 80
+private const val WALL_COLOR_MINIMUM = 100
+private const val MAGENTA_SUPPRESSION_FACTOR = 2
+private const val PRIMARY_WALL_DOMINANCE = 2
+private const val ORANGE_RED_MINIMUM = 150
+private const val ORANGE_GREEN_MINIMUM = 65
+private const val ORANGE_COLOR_MARGIN = 20
+private const val GREEN_DETAIL_MINIMUM = 110
+private const val GREEN_COLOR_MARGIN = 25
+private const val RED_CHANNEL_SHIFT = 16
+private const val GREEN_CHANNEL_SHIFT = 8
+private const val COLOR_CHANNEL_MASK = 0xFF
+private const val OPAQUE_WHITE = -0x1
+private val MUTED_ROOM_INK = 0xFF27364B.toInt()
+private val MUTED_WALL_PLUM = 0xFF7A78B8.toInt()
+private val MUTED_WALL_CORAL = 0xFFD16F75.toInt()
+private val MUTED_WALL_AMBER = 0xFFD19A63.toInt()
+private val MUTED_PLAN_SAGE = 0xFF71A68E.toInt()
 private const val ROUTE_LINE_WIDTH_DP = 7f
 private const val DIRECTION_ICON_SIZE_DP = 56
 private const val DIRECTION_ICON_STROKE_DP = 4f

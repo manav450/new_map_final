@@ -17,6 +17,7 @@ enum class PositioningMode(val persistedValue: String) {
     QR_ONLY("QR only"),
     WIFI_ASSISTED("Wi-Fi assisted"),
     WIFI_AND_MOTION("Wi-Fi + motion"),
+    LIVE_WIFI("Live Wi-Fi"),
     ;
 
     val allowsWifiCorrections: Boolean
@@ -24,6 +25,9 @@ enum class PositioningMode(val persistedValue: String) {
 
     val allowsMotionUpdates: Boolean
         get() = this == WIFI_AND_MOTION
+
+    val allowsAutomaticWifiUpdates: Boolean
+        get() = this == LIVE_WIFI
 
     companion object {
         fun fromPersistedValue(value: String?): PositioningMode? =

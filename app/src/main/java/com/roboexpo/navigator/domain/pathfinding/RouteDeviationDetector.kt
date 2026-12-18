@@ -68,7 +68,7 @@ object RouteDeviationDetector {
 
         val projection = (
             (pointX - startX) * segmentX + (pointY - startY) * segmentY
-            ) / segmentLengthSquared
+        ) / segmentLengthSquared
         val clampedProjection = projection.coerceIn(MIN_SEGMENT_PROJECTION, MAX_SEGMENT_PROJECTION)
         val closestX = startX + clampedProjection * segmentX
         val closestY = startY + clampedProjection * segmentY

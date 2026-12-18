@@ -125,7 +125,7 @@ class AccelerometerPeakDetector {
         val linearAcceleration = magnitude - gravityMagnitude
         filteredLinearAcceleration =
             ACCELERATION_LOW_PASS_ALPHA * filteredLinearAcceleration +
-                (1.0 - ACCELERATION_LOW_PASS_ALPHA) * linearAcceleration
+            (1.0 - ACCELERATION_LOW_PASS_ALPHA) * linearAcceleration
 
         val isPeak = previousFiltered > beforePreviousFiltered &&
             previousFiltered >= filteredLinearAcceleration &&
@@ -312,7 +312,9 @@ object GraphConstrainedMotionMatcher {
     ): GraphPositionSnap {
         require(targetXMetres.isFinite() && targetYMetres.isFinite()) { "Target coordinates must be finite." }
         require(headingDegrees == null || headingDegrees.isFinite()) { "Heading must be finite." }
-        require(maxTravelMetres >= 0.0 && maxTravelMetres.isFinite()) { "Travel limit must be finite and non-negative." }
+        require(maxTravelMetres >= 0.0 && maxTravelMetres.isFinite()) {
+            "Travel limit must be finite and non-negative."
+        }
         val candidates = graph.edges.mapNotNull { edge ->
             val projectedFraction = projectFraction(graph, edge, targetXMetres, targetYMetres)
             buildPath(graph, current, edge, projectedFraction)?.let { path ->
@@ -327,7 +329,7 @@ object GraphConstrainedMotionMatcher {
                     0.0
                 } else {
                     firstHeading?.let {
-                    headingDifferenceDegrees(it, headingDegrees) * HEADING_PENALTY_METRES_PER_DEGREE
+                        headingDifferenceDegrees(it, headingDegrees) * HEADING_PENALTY_METRES_PER_DEGREE
                     } ?: 0.0
                 }
                 finalSnap.copy(distanceMetres = positionError) to (positionError + directionPenalty)
@@ -381,7 +383,8 @@ object GraphConstrainedMotionMatcher {
         var remaining = maxTravelMetres
         var lastSnap: GraphPositionSnap? = null
         path.segments.forEach { segment ->
-            val segmentLength = segment.edge.distanceMetres * kotlin.math.abs(segment.endFraction - segment.startFraction)
+            val segmentLength = segment.edge.distanceMetres *
+                kotlin.math.abs(segment.endFraction - segment.startFraction)
             if (segmentLength == 0.0) return@forEach
             val fractionOfSegment = if (remaining >= segmentLength) {
                 remaining -= segmentLength
@@ -396,7 +399,7 @@ object GraphConstrainedMotionMatcher {
             if (fractionOfSegment < 1.0) return lastSnap
         }
         return lastSnap ?: path.segments.lastOrNull()?.let { snapOnEdge(graph, it.edge, it.endFraction) }
-        ?: throw IllegalStateException("A constrained motion path must contain an edge.")
+            ?: throw IllegalStateException("A constrained motion path must contain an edge.")
     }
 
     private fun projectFraction(

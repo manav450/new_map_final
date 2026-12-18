@@ -2,8 +2,8 @@ package com.roboexpo.navigator.domain.positioning
 
 import com.roboexpo.navigator.data.model.VenueGraph
 import com.roboexpo.navigator.data.model.VenueNode
-import javax.inject.Inject
 import java.util.Locale
+import javax.inject.Inject
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
@@ -76,7 +76,7 @@ class WifiFingerprintPositioner @Inject constructor() : PositionEstimator {
         }
         val penalizedMeanSquare = (
             squaredError + missingCount * MISSING_BSSID_PENALTY_DB * MISSING_BSSID_PENALTY_DB
-            ) / (sharedBssids.size + missingCount)
+        ) / (sharedBssids.size + missingCount)
         return SignalComparison(sqrt(penalizedMeanSquare), sharedBssids.size)
     }
 

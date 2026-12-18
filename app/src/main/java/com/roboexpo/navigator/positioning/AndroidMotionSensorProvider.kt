@@ -8,11 +8,11 @@ import android.hardware.SensorManager
 import com.roboexpo.navigator.domain.positioning.MotionSensorEvent
 import com.roboexpo.navigator.domain.positioning.MotionSensorProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import javax.inject.Inject
 
 /** Bridges Android step, accelerometer, and rotation sensors into cancellable flow events. */
 class AndroidMotionSensorProvider @Inject constructor(

@@ -301,6 +301,7 @@ fun PositioningMode.title(): String = stringResource(
         PositioningMode.QR_ONLY -> R.string.settings_mode_qr_title
         PositioningMode.WIFI_ASSISTED -> R.string.settings_mode_wifi_title
         PositioningMode.WIFI_AND_MOTION -> R.string.settings_mode_motion_title
+        PositioningMode.LIVE_WIFI -> R.string.settings_mode_live_wifi_title
     },
 )
 
@@ -310,6 +311,7 @@ private fun PositioningMode.description(): String = stringResource(
         PositioningMode.QR_ONLY -> R.string.settings_mode_qr_desc
         PositioningMode.WIFI_ASSISTED -> R.string.settings_mode_wifi_desc
         PositioningMode.WIFI_AND_MOTION -> R.string.settings_mode_motion_desc
+        PositioningMode.LIVE_WIFI -> R.string.settings_mode_live_wifi_desc
     },
 )
 

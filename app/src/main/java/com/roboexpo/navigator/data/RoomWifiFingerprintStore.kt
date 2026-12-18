@@ -20,7 +20,7 @@ import javax.inject.Inject
 /** Persists averaged Wi-Fi surveys in Room and transfers them as validated JSON. */
 class RoomWifiFingerprintStore @Inject constructor(
     private val dao: WifiFingerprintDao,
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : WifiFingerprintStore {
     private val gson = Gson()
     private val codec = WifiFingerprintJsonCodec(gson)

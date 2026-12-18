@@ -7,13 +7,13 @@ import com.roboexpo.navigator.data.GraphRepository
 import com.roboexpo.navigator.data.VenueDataException
 import com.roboexpo.navigator.data.model.VenueGraph
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 /** Loads the venue graph once and exposes its state to Compose. */
 @HiltViewModel

@@ -37,6 +37,7 @@ Open **Settings** from the Home screen to configure:
   - **QR only (default):** Uses QR and manual anchors only. Wi-Fi corrections and PDR motion sensors are disabled.
   - **Wi-Fi assisted:** Uses QR hard anchors plus explicit on-demand **Check Wi-Fi** corrections bounded along walkable graph edges (`<= 1.5 m` per check, minimum confidence threshold `0.20`). PDR motion is disabled.
   - **Wi-Fi + motion:** Uses QR hard anchors, explicit on-demand **Check Wi-Fi** corrections, and graph-constrained PDR step/heading fusion while the route map is visible.
+  - **Live Wi-Fi:** Requests a fresh Wi-Fi scan about every 20 seconds while the route map is visible. A matching surveyed junction ahead on the route updates the position cursor. Android can throttle scans; after a throttle response, the app waits two minutes before the next attempt. Actual updates may therefore take longer and are not a guaranteed continuous stream. PDR motion is disabled.
 - **Step length:** Calibratable from `0.35 m` to `1.40 m` (default `0.70 m`). Invalid or out-of-range stored preferences are clamped/reset safely on startup.
 
 ## Wi-Fi survey and fingerprint testing
@@ -47,7 +48,7 @@ The screen also offers a one-shot weighted k-NN position estimate against saved 
 
 ### Android Wi-Fi scan throttling notes
 
-Android limits foreground Wi-Fi scan requests (typically four scans per app in two minutes on Android 9+). When Android throttles a scan request, the app does **not** count cached results as fresh survey samples or apply cached results as navigation corrections. During active navigation in **Wi-Fi assisted** or **Wi-Fi + motion** mode, Wi-Fi corrections are triggered explicitly via **Check Wi-Fi** rather than continuous background polling. For repeatable developer surveys in the field, toggle **Developer options → Networking → Wi-Fi scan throttling** (wording varies by Android version); do not rely on disabling throttling for end-user devices.
+Android limits foreground Wi-Fi scan requests (typically four scans per app in two minutes on Android 9+). When Android throttles a scan request, the app does **not** count cached results as fresh survey samples or apply cached results as navigation corrections. **Wi-Fi assisted** and **Wi-Fi + motion** use the explicit **Check Wi-Fi** action; **Live Wi-Fi** requests scans automatically at a conservative interval while the route map is visible and tolerates throttled results. For repeatable developer surveys in the field, toggle **Developer options → Networking → Wi-Fi scan throttling** (wording varies by Android version); do not rely on disabling throttling for end-user devices.
 
 ## QR labels
 

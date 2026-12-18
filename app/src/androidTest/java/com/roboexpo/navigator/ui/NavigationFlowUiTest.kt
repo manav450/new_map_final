@@ -14,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.roboexpo.navigator.MainActivity
 import com.roboexpo.navigator.R
 import com.roboexpo.navigator.data.settings.SharedPreferencesSettingsRepository
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -44,8 +45,6 @@ class NavigationFlowUiTest {
         val recenter = context.getString(R.string.recenter_map)
         val allSteps = context.getString(R.string.show_route_steps)
         val hideSteps = context.getString(R.string.hide_route_steps)
-        val showNodes = context.getString(R.string.show_debug_nodes)
-        val hideNodes = context.getString(R.string.hide_debug_nodes)
 
         composeRule.waitUntil(timeoutMillis = LOAD_TIMEOUT_MS) {
             composeRule.onAllNodesWithText(chooseManually).fetchSemanticsNodes().isNotEmpty()
@@ -77,8 +76,8 @@ class NavigationFlowUiTest {
         composeRule.onNodeWithText(context.getString(R.string.step_number, 1)).assertIsDisplayed()
         composeRule.onNodeWithText(hideSteps).performClick()
 
-        composeRule.onNodeWithText(showNodes).performClick()
-        composeRule.onNodeWithText(hideNodes).assertIsDisplayed()
+        val showDebugNodes = context.getString(R.string.show_debug_nodes)
+        assertTrue(composeRule.onAllNodesWithText(showDebugNodes).fetchSemanticsNodes().isEmpty())
     }
 
     private companion object {

@@ -1,7 +1,6 @@
 package com.roboexpo.navigator.domain.pathfinding
 
 import com.roboexpo.navigator.data.csv.VenueCsvParser
-import com.roboexpo.navigator.data.model.EdgeDefinition
 import com.roboexpo.navigator.data.model.GraphValidationException
 import com.roboexpo.navigator.data.model.NodeType
 import com.roboexpo.navigator.data.model.VenueGraph

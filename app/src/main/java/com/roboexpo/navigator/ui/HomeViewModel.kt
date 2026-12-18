@@ -15,7 +15,6 @@ import com.roboexpo.navigator.domain.pathfinding.PathResult
 import com.roboexpo.navigator.domain.pathfinding.Pathfinder
 import com.roboexpo.navigator.domain.pathfinding.RouteDeviationDetector
 import com.roboexpo.navigator.domain.positioning.AccelerometerPeakDetector
-import com.roboexpo.navigator.domain.positioning.FusionEngine
 import com.roboexpo.navigator.domain.positioning.MotionSensorEvent
 import com.roboexpo.navigator.domain.positioning.MotionSensorProvider
 import com.roboexpo.navigator.domain.positioning.NodeWifiFingerprint
@@ -34,6 +33,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +42,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import kotlin.math.hypot
-import kotlin.math.roundToInt
 
 /** Owns home-screen selection, filtering, recents, positioning mode behavior, and route state. */
 @HiltViewModel
@@ -64,6 +63,7 @@ class HomeViewModel @Inject constructor(
     private var routeJob: Job? = null
     private var motionJob: Job? = null
     private var wifiJob: Job? = null
+    private var liveWifiJob: Job? = null
     private var mapVisible: Boolean = false
     private var accelerometerPeakDetector = AccelerometerPeakDetector()
 
@@ -97,6 +97,7 @@ class HomeViewModel @Inject constructor(
                     wifiJob = null
                     mutableState.update { it.copy(wifiChecking = false) }
                 }
+                updateLiveWifiTracking(settings.positioningMode.allowsAutomaticWifiUpdates)
             }
         }
         viewModelScope.launch {
@@ -163,6 +164,7 @@ class HomeViewModel @Inject constructor(
     /** Starts sensor collection only while the route map is visible and motion fusion is enabled. */
     fun startMotionTracking() {
         mapVisible = true
+        updateLiveWifiTracking(settingsRepository.settings.value.positioningMode.allowsAutomaticWifiUpdates)
         if (!settingsRepository.settings.value.positioningMode.allowsMotionUpdates) return
         startMotionSensorCollection()
     }
@@ -209,6 +211,35 @@ class HomeViewModel @Inject constructor(
     fun stopMotionTracking() {
         mapVisible = false
         cancelMotionCollection()
+        liveWifiJob?.cancel()
+        liveWifiJob = null
+        wifiJob?.cancel()
+        wifiJob = null
+        mutableState.update { it.copy(wifiChecking = false) }
+    }
+
+    private fun updateLiveWifiTracking(enabled: Boolean) {
+        if (!mapVisible || !enabled || liveWifiJob?.isActive == true) {
+            if (!enabled || !mapVisible) {
+                liveWifiJob?.cancel()
+                liveWifiJob = null
+            }
+            return
+        }
+        liveWifiJob = viewModelScope.launch {
+            while (mapVisible && settingsRepository.settings.value.positioningMode.allowsAutomaticWifiUpdates) {
+                checkWifiPosition()
+                wifiJob?.join()
+                val scanStatus = mutableState.value.wifiCorrectionStatus
+                delay(
+                    if (scanStatus == WifiCorrectionStatus.ScanThrottled) {
+                        LIVE_WIFI_THROTTLE_BACKOFF_MILLIS
+                    } else {
+                        LIVE_WIFI_SCAN_INTERVAL_MILLIS
+                    },
+                )
+            }
+        }
     }
 
     private fun cancelMotionCollection() {
@@ -297,6 +328,8 @@ class HomeViewModel @Inject constructor(
                 }
             } catch (error: CancellationException) {
                 throw error
+            } finally {
+                mutableState.update { it.copy(wifiChecking = false) }
             }
         }
     }
@@ -320,7 +353,6 @@ class HomeViewModel @Inject constructor(
         var closestSegmentIndex = 0
         var closestDistance = Double.POSITIVE_INFINITY
         var traveledDistance = 0.0
-        var bestTraveledDistance = 0.0
         for (index in 0 until routePositions.lastIndex) {
             val segment = routePositions[index]
             val next = routePositions[index + 1]
@@ -342,7 +374,6 @@ class HomeViewModel @Inject constructor(
             if (distance < closestDistance) {
                 closestDistance = distance
                 closestSegmentIndex = index
-                bestTraveledDistance = traveledDistance + segmentDistance * fraction
             }
             traveledDistance += segmentDistance
         }
@@ -356,12 +387,13 @@ class HomeViewModel @Inject constructor(
                     .filter { it.averageRssiDbm >= STRONG_WIFI_RSSI_DBM }
                     .associate { it.bssid.trim().uppercase(java.util.Locale.ROOT) to it.averageRssiDbm }
                 val shared = strongReadings.keys.intersect(expected.keys)
-                if (shared.isEmpty()) return@mapNotNull null
+                if (shared.size < WIFI_MIN_SHARED_ACCESS_POINTS) return@mapNotNull null
                 val node = graph.nodes.getValue(fingerprint.nodeId)
                 val distanceFromCurrent = hypot(node.xMetres - currentXMetres, node.yMetres - currentYMetres)
                 val rssError = shared.sumOf { bssid ->
                     kotlin.math.abs(strongReadings.getValue(bssid) - expected.getValue(bssid))
                 } / shared.size
+                if (rssError > WIFI_MAX_MEAN_RSSI_ERROR_DBM) return@mapNotNull null
                 WifiAnchorCandidate(
                     nodeId = fingerprint.nodeId,
                     routeIndex = routeIndex,
@@ -372,16 +404,9 @@ class HomeViewModel @Inject constructor(
         if (matchedAnchors.isEmpty()) return null
 
         val withinRadius = matchedAnchors.filter { it.distanceFromCurrent <= WIFI_AUTO_SNAP_RADIUS_METRES }
-        val selected = if (withinRadius.isNotEmpty()) {
-            withinRadius.minWithOrNull(
-                compareBy<WifiAnchorCandidate> { it.distanceFromCurrent }.thenBy { it.rssError },
-            )
-        } else {
-            matchedAnchors.minWithOrNull(
-                compareBy<WifiAnchorCandidate> { it.routeIndex }.thenBy { it.distanceFromCurrent },
-            )
-        }
-        return selected?.nodeId
+        return withinRadius.minWithOrNull(
+            compareBy<WifiAnchorCandidate> { it.distanceFromCurrent }.thenBy { it.rssError },
+        )?.nodeId
     }
 
     private data class WifiAnchorCandidate(
@@ -598,7 +623,11 @@ class HomeViewModel @Inject constructor(
         const val NEAREST_EDGE_ENDPOINT_THRESHOLD = 0.5
         const val PERCENT_MULTIPLIER = 100
         const val STRONG_WIFI_RSSI_DBM = -85.0
+        const val WIFI_MIN_SHARED_ACCESS_POINTS = 2
+        const val WIFI_MAX_MEAN_RSSI_ERROR_DBM = 18.0
         const val WIFI_AUTO_SNAP_RADIUS_METRES = 10.0
+        const val LIVE_WIFI_SCAN_INTERVAL_MILLIS = 20_000L
+        const val LIVE_WIFI_THROTTLE_BACKOFF_MILLIS = 120_000L
         val WIFI_ANCHOR_NODE_IDS = setOf(
             "J01", "J02", "J05", "J08", "J12", "J15", "J17", "J20", "J23", "J26",
         )

@@ -14,6 +14,8 @@
     <string name="settings_mode_wifi_desc">Uses QR hard anchors plus manual on-demand Wi-Fi checks bounded to walkable paths. Android limits foreground Wi-Fi scans (typically 4 per 2 min), so continuous scanning is not used; PDR motion is off.</string>
     <string name="settings_mode_motion_title">Wi-Fi + motion</string>
     <string name="settings_mode_motion_desc">Uses QR hard anchors, manual on-demand Wi-Fi checks, and graph-constrained step and heading fusion while the map is open.</string>
+    <string name="settings_mode_live_wifi_title">Live Wi-Fi</string>
+    <string name="settings_mode_live_wifi_desc">Automatically requests a fresh Wi-Fi correction about every 20 seconds while the route map is open. Android may throttle scans, so actual updates can take longer; motion tracking is off. Use QR for a reliable reset.</string>
     <string name="settings_step_length">Step length: %1$.2f m</string>
     <string name="settings_step_length_range">Valid range: %1$.2f m to %2$.2f m (default %3$.2f m)</string>
     <string name="settings_step_length_reset">Reset to default (0.36 m)</string>
@@ -152,6 +154,7 @@
     <string name="map_canvas_description">Interactive venue floorplan showing your route from start to destination.</string>
     <string name="map_check_wifi">Check Wi-Fi</string>
     <string name="map_checking_wifi">Checking Wi-Fi…</string>
+    <string name="map_live_wifi_active">Live Wi-Fi requests a fresh junction scan about every 20 seconds. Android may throttle scans, so updates can take longer.</string>
     <string name="map_wifi_applied">Wi-Fi check adjusted your position (%1$d%% confidence).</string>
     <string name="map_wifi_no_fingerprints">No Wi-Fi survey data saved yet. Scan a QR code or record a Wi-Fi survey first.</string>
     <string name="map_wifi_throttled">Android Wi-Fi scan limit reached; wait before retrying. Cached scans are not used.</string>

@@ -17,7 +17,6 @@ import com.roboexpo.navigator.domain.positioning.WifiScanException
 import com.roboexpo.navigator.domain.positioning.WifiScanProvider
 import com.roboexpo.navigator.domain.positioning.WifiScanReading
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 /** Coordinates on-device Wi-Fi surveys, position trials, and JSON data transfer. */
 @HiltViewModel
